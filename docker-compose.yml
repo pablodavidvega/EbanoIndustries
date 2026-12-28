@@ -1,0 +1,26 @@
+# Base de datos local para desarrollo.
+# Uso: docker compose up -d
+name: ebano
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ebano-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-ebano}
+      POSTGRES_USER: ${DB_USER:-ebano}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ebano_dev}
+    ports:
+      # 5433 en el host para no chocar con otro PostgreSQL local en 5432
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - ebano-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-ebano} -d ${DB_NAME:-ebano}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ebano-pgdata:
