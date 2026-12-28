@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { cacheLife } from "next/cache";
-import { categories, infoLinks, site } from "@/lib/site";
+import { infoLinks, site } from "@/lib/site";
+import { getCategorias } from "@/lib/api";
 import NewsletterForm from "@/components/layout/NewsletterForm";
 
 const linkClass = "text-gris transition-colors duration-300 hover:text-tinta";
-const headingClass = "text-[11px] font-medium uppercase tracking-[0.22em]";
+const headingClass = "text-[13px] font-medium uppercase tracking-[0.22em]";
 
-export default function Footer() {
+export default async function Footer() {
+  const categorias = await getCategorias();
+
   return (
     <footer className="border-t border-linea bg-white">
       {/* Newsletter */}
@@ -24,10 +27,10 @@ export default function Footer() {
         <div>
           <p className="leading-none">
             <span className="block font-serif text-3xl tracking-[0.08em]">ÉBANO</span>
-            <span className="mt-1 block text-[9px] uppercase tracking-[0.5em] text-gris">Industries</span>
+            <span className="mt-1 block text-[10px] uppercase tracking-[0.5em] text-gris">Industries</span>
           </p>
           <p className="mt-5 text-sm text-gris">{site.description}</p>
-          <ul className="mt-6 flex gap-5 text-[11px] uppercase tracking-[0.18em]">
+          <ul className="mt-6 flex gap-5 text-[13px] uppercase tracking-[0.18em]">
             {site.social.map(({ name, url }) => (
               <li key={name}>
                 <a href={url} target="_blank" rel="noopener noreferrer" className="subrayado">
@@ -41,10 +44,10 @@ export default function Footer() {
         <div>
           <h3 className={headingClass}>Categorías</h3>
           <ul className="mt-5 space-y-2.5 text-sm">
-            {categories.map((category) => (
+            {categorias.map((category) => (
               <li key={category.slug}>
                 <Link href={`/categoria/${category.slug}`} className={linkClass}>
-                  {category.name}
+                  {category.nombre}
                 </Link>
               </li>
             ))}
@@ -76,7 +79,7 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-linea py-6 text-center text-[11px] uppercase tracking-[0.15em] text-gris">
+      <div className="border-t border-linea py-6 text-center text-[13px] uppercase tracking-[0.15em] text-gris">
         © <CurrentYear /> {site.name}. Todos los derechos reservados.
       </div>
     </footer>

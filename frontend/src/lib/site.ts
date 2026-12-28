@@ -16,16 +16,6 @@ export const site = {
   ],
 };
 
-// Temporal: en el paso 3 las categorías vendrán de la API.
-export const categories = [
-  { name: "Salas", slug: "salas" },
-  { name: "Comedores", slug: "comedores" },
-  { name: "Alcobas", slug: "alcobas" },
-  { name: "Oficina", slug: "oficina" },
-  { name: "Exterior", slug: "exterior" },
-  { name: "Decoración", slug: "decoracion" },
-];
-
 export const infoLinks = [
   { name: "Quiénes somos", href: "/nosotros" },
   { name: "Rastrear pedido", href: "/rastreo" },

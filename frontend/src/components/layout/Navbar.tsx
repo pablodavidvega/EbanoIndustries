@@ -1,22 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { categories, site, whatsappLink } from "@/lib/site";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { site, whatsappLink } from "@/lib/site";
+import type { CategoriaRef } from "@/lib/catalogo";
+import { ActiveCategoryLinks, CategoryLinks } from "@/components/layout/CategoryLinks";
 import { CartIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/icons";
 
 const iconButton = "p-2 transition-colors duration-300 hover:text-acento";
 
-export default function Navbar() {
-  const pathname = usePathname();
+export default function Navbar({ categorias }: { categorias: CategoriaRef[] }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
+    const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -38,40 +38,32 @@ export default function Navbar() {
 
   return (
     <>
+      {/* Barra superior: promociones + enlaces de servicio (se desplaza con la página) */}
+      <div className="bg-tinta text-[13px] tracking-[0.12em] text-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-center px-5 py-2 md:justify-between">
+          <p className="uppercase">
+            Envío e instalación incluidos<span className="hidden sm:inline"> · Paga seguro con PSE</span>
+          </p>
+          <ul className="hidden items-center gap-6 md:flex">
+            <li><Link href="/rastreo" className="subrayado">Rastrear pedido</Link></li>
+            <li>
+              <a href={whatsappLink("Hola, quiero asesoría para elegir mis muebles.")} target="_blank" rel="noopener noreferrer" className="subrayado">
+                Asesoría
+              </a>
+            </li>
+            <li><Link href="/cuenta" className="subrayado">Mi cuenta</Link></li>
+          </ul>
+        </div>
+      </div>
+
       <header
         className={`sticky top-0 z-40 bg-white transition-shadow duration-300 ${
           scrolled ? "shadow-fina" : ""
         }`}
       >
-        {/* Barra superior: promociones + enlaces de servicio */}
-        <div
-          className={`grid bg-tinta text-[11px] tracking-[0.12em] text-white transition-[grid-template-rows] duration-500 ease-suave ${
-            scrolled ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
-          }`}
-        >
-          <div className="overflow-hidden">
-            <div className="mx-auto flex max-w-7xl items-center justify-center px-5 py-2 md:justify-between">
-              <p className="uppercase">
-                Envío e instalación incluidos<span className="hidden sm:inline"> · Paga seguro con PSE</span>
-              </p>
-              <ul className="hidden items-center gap-6 md:flex">
-                <li><Link href="/rastreo" className="subrayado">Rastrear pedido</Link></li>
-                <li>
-                  <a href={whatsappLink("Hola, quiero asesoría para elegir mis muebles.")} target="_blank" rel="noopener noreferrer" className="subrayado">
-                    Asesoría
-                  </a>
-                </li>
-                <li><Link href="/cuenta" className="subrayado">Mi cuenta</Link></li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
         {/* Logo centrado con iconos a los lados */}
         <div
-          className={`mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-3 transition-[padding] duration-500 ease-suave md:px-5 ${
-            scrolled ? "py-2" : "py-4 md:py-6"
-          }`}
+          className="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-3 py-3 md:px-5 md:py-4"
         >
           <div className="flex items-center">
             <button
@@ -91,9 +83,11 @@ export default function Navbar() {
             </a>
           </div>
 
-          <Link href="/" className="text-center leading-none" aria-label={`${site.name}, inicio`}>
+          <Link
+            href="/"
+            className={`origin-center text-center leading-none transition-transform duration-500 ease-suave ${scrolled ? "scale-[0.88]" : ""}`} aria-label={`${site.name}, inicio`}>
             <span className="block font-serif text-3xl font-medium tracking-[0.08em] md:text-4xl">ÉBANO</span>
-            <span className="mt-1 block text-[9px] font-medium uppercase tracking-[0.5em] text-gris">
+            <span className="mt-1 block text-[10px] font-medium uppercase tracking-[0.5em] text-gris">
               Industries
             </span>
           </Link>
@@ -113,7 +107,7 @@ export default function Navbar() {
             </Link>
             <Link href="/carrito" className={`${iconButton} relative`} aria-label="Carrito, 0 productos">
               <CartIcon />
-              <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center bg-acento px-1 text-[9px] font-medium text-white">
+              <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center bg-acento px-1 text-[10px] font-medium text-white">
                 0
               </span>
             </Link>
@@ -145,26 +139,11 @@ export default function Navbar() {
 
         {/* Categorías: centradas en escritorio, carrusel horizontal en móvil */}
         <nav aria-label="Categorías" className="border-t border-linea">
-          <ul className="carrusel mx-auto max-w-7xl gap-7 px-5 text-[11px] font-medium uppercase tracking-[0.2em] lg:justify-center lg:gap-10">
-            {categories.map((category) => {
-              const href = `/categoria/${category.slug}`;
-              return (
-                <li key={category.slug}>
-                  <Link
-                    href={href}
-                    aria-current={pathname === href ? "page" : undefined}
-                    className="subrayado inline-block py-3.5 transition-colors hover:text-acento"
-                  >
-                    {category.name}
-                  </Link>
-                </li>
-              );
-            })}
-            <li>
-              <Link href="/ofertas" className="subrayado inline-block py-3.5 text-acento">
-                Ofertas
-              </Link>
-            </li>
+          <ul className="carrusel mx-auto max-w-7xl gap-7 px-5 text-[13px] font-medium uppercase tracking-[0.2em] lg:justify-center lg:gap-10">
+            {/* Sin la URL se muestra la lista sin marcar; con ella, se resalta la categoría actual */}
+            <Suspense fallback={<CategoryLinks categorias={categorias} />}>
+              <ActiveCategoryLinks categorias={categorias} />
+            </Suspense>
           </ul>
         </nav>
       </header>
@@ -193,7 +172,7 @@ export default function Navbar() {
             </button>
           </div>
           <ul className="flex-1 overflow-y-auto px-5 py-2 text-sm uppercase tracking-[0.15em]">
-            {[...categories.map((c) => ({ name: c.name, href: `/categoria/${c.slug}` })), { name: "Ofertas del mes", href: "/ofertas" }].map(
+            {[...categorias.map((c) => ({ name: c.nombre, href: `/categoria/${c.slug}` })), { name: "Ofertas del mes", href: "/ofertas" }].map(
               (item) => (
                 <li key={item.href} className="border-b border-linea">
                   <Link href={item.href} onClick={closeMenu} className="block py-4 transition-colors hover:text-acento">

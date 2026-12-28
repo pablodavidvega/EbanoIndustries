@@ -145,9 +145,21 @@
 }
 
 @layer base {
+  /* Tamaño base: 16 px en móvil, 17 px desde tablet (escala todo lo que usa rem) */
+  html {
+    font-size: 16px;
+  }
+  @media (min-width: 768px) {
+    html {
+      font-size: 17px;
+    }
+  }
+
   body {
     background: white;
     color: var(--color-tinta);
+    /* Números alineados (la serif usa números de estilo antiguo por defecto) */
+    font-variant-numeric: lining-nums;
   }
 
   ::selection {

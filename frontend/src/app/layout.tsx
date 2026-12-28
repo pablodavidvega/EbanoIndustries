@@ -4,6 +4,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import WhatsAppButton from "@/components/layout/WhatsAppButton";
 import { site } from "@/lib/site";
+import { getCategorias } from "@/lib/api";
 import "./globals.css";
 
 // Sans geométrica para texto y navegación
@@ -28,11 +29,13 @@ export const metadata: Metadata = {
   description: site.description,
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const categorias = await getCategorias();
+
   return (
     <html lang="es-CO" className={`${jost.variable} ${cormorant.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <Navbar />
+        <Navbar categorias={categorias.map(({ nombre, slug }) => ({ nombre, slug }))} />
         <main className="flex-1">{children}</main>
         <Footer />
         <WhatsAppButton />

@@ -1,0 +1,6 @@
+# Perfil de desarrollo: agrega los datos de demostración del catálogo.
+# Se activa solo con: ./mvnw spring-boot:run (configurado en pom.xml) y en las pruebas.
+# En producción NO se activa, así que los datos de demo nunca llegan a la base real.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-data

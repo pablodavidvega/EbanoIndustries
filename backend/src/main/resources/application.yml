@@ -10,9 +10,15 @@ spring:
     hibernate:
       # El esquema lo controla Flyway; Hibernate solo valida que las entidades coincidan.
       ddl-auto: validate
+  mvc:
+    problemdetails:
+      # Errores en formato estándar RFC 9457 (application/problem+json)
+      enabled: true
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Los datos de demo (repetibles, perfil dev) pueden existir en la base local sin estar en el classpath
+    ignore-migration-patterns: "*:future,repeatable:missing"
 
 server:
   port: ${PORT:8080}

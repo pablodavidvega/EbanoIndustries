@@ -56,21 +56,30 @@ Se toman de Tugo los **patrones de UX** (estructura, navegación, flujos), no su
 EbanoIndustries/
 ├── frontend/                 Next.js
 │   └── src/
-│       ├── app/              rutas (App Router), layout y estilos globales
+│       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
+│       │                     /buscar, /ofertas, not-found, error
 │       ├── components/
-│       │   ├── layout/       Navbar, Footer, NewsletterForm, WhatsAppButton
-│       │   ├── product/      ProductCard
+│       │   ├── layout/       Navbar, CategoryLinks, Footer, NewsletterForm, WhatsAppButton
+│       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
+│       │   ├── product/      ProductCard, ProductImage, ProductGallery
 │       │   ├── ui/           SectionTitle
 │       │   └── icons.tsx     íconos SVG
-│       └── lib/              site.ts (config del sitio), format.ts, demo.ts (temporal)
+│       └── lib/
+│           ├── api.ts        cliente de la API con caché (solo servidor)
+│           ├── catalogo.ts   tipos y utilidades compartidas (servidor y navegador)
+│           ├── site.ts       configuración del sitio (contacto, redes, enlaces)
+│           └── format.ts     precios COP, fechas, medidas
 ├── backend/                  Spring Boot
 │   └── src/main/
 │       ├── java/com/ebanoindustries/api/
-│       │   ├── config/       CorsConfig
+│       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
+│       │   ├── config/       CorsConfig, ClockConfig
 │       │   └── health/       HealthController
 │       └── resources/
-│           ├── application.yml
-│           └── db/migration/ migraciones Flyway (V1__esquema_inicial.sql)
+│           ├── application.yml       configuración base
+│           ├── application-dev.yml   perfil dev (agrega los datos de demo)
+│           ├── db/migration/         migraciones Flyway (V1 esquema, V2 búsqueda)
+│           └── db/dev-data/          R__datos_demo.sql (solo perfil dev)
 ├── docker-compose.yml        PostgreSQL local
 ├── .env.example              variables de la base local
 └── EI.md                     este documento
@@ -89,6 +98,7 @@ docker compose up -d
 # 2. Backend → http://localhost:8080
 cd backend
 ./mvnw spring-boot:run          # Windows: .\mvnw.cmd spring-boot:run
+                                # usa el perfil "dev": carga 6 categorías, 21 productos y 6 ofertas de demo
 
 # 3. Frontend → http://localhost:3000
 cd frontend
@@ -108,6 +118,24 @@ npm run dev
 |---|---|---|
 | GET | `/api/health` | Estado de la API |
 | GET | `/actuator/health` | Estado detallado (incluye la base de datos) |
+| GET | `/api/categorias` | Categorías activas, en orden |
+| GET | `/api/categorias/{slug}` | Una categoría (404 si no existe) |
+| GET | `/api/productos` | Listado paginado con filtros (ver abajo) |
+| GET | `/api/productos/{slug}` | Ficha completa: galería, medidas, oferta vigente (404 si no existe) |
+
+Parámetros de `/api/productos` (todos opcionales y combinables):
+
+| Parámetro | Ejemplo | Descripción |
+|---|---|---|
+| `categoria` | `salas` | Slug de la categoría (incluye sus subcategorías) |
+| `q` | `mesa teca` | Búsqueda por palabras en nombre, descripción, material y categoría. Ignora tildes y mayúsculas |
+| `ofertas` | `true` | Solo productos con oferta vigente |
+| `orden` | `precio-asc` | `relevancia` (por defecto), `nuevos`, `precio-asc`, `precio-desc`, `nombre` |
+| `page` / `size` | `0` / `12` | Página (desde 0) y tamaño (máximo 48) |
+
+Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el mensaje en `detail`.
+
+> **Nota:** el orden por precio usa el precio normal, no el de oferta.
 
 ### Variables de entorno del backend
 | Variable | Por defecto | Uso |
@@ -117,11 +145,18 @@ npm run dev
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `ebano` / `ebano` / `ebano_dev` | Credenciales (solo desarrollo) |
 | `PORT` | `8080` | Puerto de la API |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Orígenes del frontend, separados por coma |
+| `SPRING_PROFILES_ACTIVE` | (ninguno) | **Nunca** usar `dev` en producción: cargaría los datos de demo |
 
 ### Variables de entorno del frontend
 | Variable | Uso |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | URL base de la API (ver `frontend/.env.example`) |
+| `API_URL` | URL de la API vista desde el servidor de Next (si no está, usa `NEXT_PUBLIC_API_URL`) |
+| `NEXT_PUBLIC_API_URL` | URL pública de la API (ver `frontend/.env.example`). Por defecto `http://localhost:8080` |
+
+### Caché del catálogo en el frontend
+- Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
+- Si la API falla, el error **no se guarda en caché**. El menú y los listados se muestran vacíos hasta el siguiente intento, y la ficha de producto muestra la página de error con "Reintentar".
+- Las páginas con `params` o `searchParams` leen esos valores dentro de `<Suspense>`. Así el header, el footer y los encabezados se prerenderizan y solo el listado se carga al pedir la página.
 
 ---
 
@@ -240,7 +275,9 @@ Tokens en `frontend/src/app/globals.css`.
 
 ### Tipografía
 - **Cormorant Garamond** (`font-serif`): títulos de bloque (~48 px, centrados), nombres de producto, logo.
-- **Jost** (`font-sans`): texto y navegación. El menú de categorías va en mayúsculas pequeñas (11 px) con espaciado amplio.
+- **Jost** (`font-sans`): texto y navegación. El menú de categorías va en mayúsculas pequeñas (13 px) con espaciado amplio.
+- Tamaño base: 16 px en móvil y 17 px desde tablet. Los textos pequeños en mayúsculas van entre 10 y 13 px; nunca por debajo de 10 px.
+- Números alineados (`lining-nums`) en todo el sitio, porque la serif trae por defecto números de estilo antiguo.
 
 ### Formas y sombras
 - Radio 0 en todo el sitio: los tokens `--radius-*` están en 0. Solo el botón de WhatsApp es redondo.
@@ -257,7 +294,8 @@ Tokens en `frontend/src/app/globals.css`.
 - Curva `ease-suave` (`cubic-bezier(0.22, 1, 0.36, 1)`).
 - Fotos: zoom lento (1,2 s) al pasar el mouse. En la tarjeta de producto aparece desde abajo la franja "Ver producto".
 - Enlaces: subrayado fino animado (`subrayado`).
-- Header: la barra superior se recoge y el logo se compacta al hacer scroll.
+- Header: la barra superior se va con el scroll normal. El header fijo **mantiene siempre su alto**; al bajar solo aparece la línea inferior y el logo se reduce con `transform`.
+  > No cambies el alto del header según el scroll. Mueve la página, el scroll cruza el umbral una y otra vez y el header tiembla (bug corregido el 2026-12-28).
 - Se respeta `prefers-reduced-motion`.
 
 ### Utilidades propias
@@ -273,7 +311,9 @@ Tokens en `frontend/src/app/globals.css`.
 - **Header**: teléfono a la izquierda, logo centrado, iconos lineales pequeños (buscar, cuenta, carrito) a la derecha. El buscador se despliega bajo el header.
 - **Menú de categorías** centrado bajo el logo, con "Ofertas" en el color de acento. En móvil se vuelve un **carrusel horizontal**, y el menú hamburguesa abre un panel lateral.
 - **SectionTitle** (`components/ui`): antetítulo en acento + título serif centrado.
-- **ProductCard**: foto 4:5, etiqueta de descuento en acento, texto centrado.
+- **ProductCard**: foto 4:5, etiqueta de descuento en acento (y "Agotado" si no hay stock), texto centrado.
+- **ProductListing**: barra con el total y el selector de orden, grilla de 2 columnas en móvil y 4 en escritorio, paginación y estado vacío. Se usa en categoría, búsqueda y ofertas.
+- **Ficha de producto**: galería con miniaturas, migas de pan, precio y oferta con fecha de vigencia, disponibilidad, botón de WhatsApp con el producto y la referencia, tabla de especificaciones y "También te puede gustar".
 - **Footer**: bloque de newsletter, marca y redes, categorías, información y línea de atención.
 - **WhatsApp**: botón flotante abajo a la derecha.
 
@@ -285,7 +325,7 @@ Tokens en `frontend/src/app/globals.css`.
 |---|---|---|
 | 1 | Mapa de pantallas y modelo de datos | ✅ Hecho |
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
-| 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | Pendiente |
+| 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | Pendiente |
 | 5 | Carrito y checkout con Wompi (PSE) en sandbox | Pendiente |
 | 6 | Rastreo de pedido e instalación, correos, panel de administración | Pendiente |
@@ -306,9 +346,19 @@ Tokens en `frontend/src/app/globals.css`.
 
 - **Rediseño editorial** del frontend con el estilo definido por el usuario: fondo blanco, texto #050505, títulos Cormorant Garamond centrados, navegación en Jost, esquinas rectas, sin sombras pesadas, barra superior con enlaces de servicio, logo centrado, categorías en mayúsculas pequeñas (carrusel en móvil), hero a sangre completa y menú lateral en móvil.
 
+- **Paso 3, catálogo:**
+  - Backend: entidades JPA, `CatalogoService` y endpoints de categorías y productos con filtros, búsqueda, orden y paginación.
+  - Migración `V2__busqueda_catalogo.sql`: `unaccent`, `pg_trgm`, función `f_unaccent` e índices.
+  - Datos de demo en el perfil `dev`: 6 categorías, 21 productos y 6 ofertas.
+  - 10 pruebas de integración nuevas; 12 en total, todas pasan.
+  - Frontend: páginas de categoría, búsqueda, ofertas y detalle de producto, más 404 y página de error. El inicio, el menú y el footer leen de la API con caché. Se eliminó `demo.ts`.
+- **Corrección:** el header temblaba cuando el scroll estaba cerca del tope. Ahora mantiene un alto constante.
+- **Texto más grande:** base de 17 px desde tablet, menú y etiquetas en mayúsculas de 13 px.
+
 ### Pendientes conocidos
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
 - **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
 - Reemplazar en `frontend/src/lib/site.ts` el número de WhatsApp, el teléfono, el correo y las redes (están marcados con TODO).
-- `frontend/src/lib/demo.ts` es temporal y se elimina en el paso 3.
+- El botón "Agregar al carrito" está deshabilitado hasta el paso 5.
+- Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
