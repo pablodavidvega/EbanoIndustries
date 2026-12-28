@@ -12,18 +12,11 @@ export default function NewsletterForm() {
   }
 
   if (sent) {
-    return (
-      <p className="animate-aparecer rounded-full bg-white/10 px-6 py-3 text-sm font-medium text-white ring-1 ring-white/20">
-        ¡Gracias! Pronto recibirás nuestras ofertas.
-      </p>
-    );
+    return <p className="mt-8 animate-aparecer font-serif text-xl italic">Gracias, pronto recibirás nuestras novedades.</p>;
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex w-full max-w-md gap-2 rounded-full bg-white p-1.5 shadow-lujo transition-shadow duration-500 focus-within:shadow-lujo-hover"
-    >
+    <form onSubmit={handleSubmit} className="mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row sm:gap-0">
       <label htmlFor="newsletter-email" className="sr-only">
         Correo electrónico
       </label>
@@ -32,9 +25,9 @@ export default function NewsletterForm() {
         type="email"
         required
         placeholder="Tu correo electrónico"
-        className="min-w-0 flex-1 bg-transparent pl-4 text-sm text-ebano outline-none placeholder:text-nogal/50"
+        className="min-w-0 flex-1 border border-linea bg-white px-4 py-3.5 text-sm outline-none transition-colors placeholder:text-gris/70 focus:border-tinta"
       />
-      <button type="submit" className="boton boton-primario px-6 py-2.5 text-sm">
+      <button type="submit" className="boton boton-oscuro">
         Suscribirme
       </button>
     </form>

@@ -8,12 +8,9 @@ export default function WhatsAppButton() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Escríbenos por WhatsApp"
-      className="group fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[#25D366] p-3.5 text-white shadow-[0_10px_30px_-8px_rgb(37_211_102/0.6)] transition-all duration-500 ease-lujo hover:-translate-y-1 hover:pr-5"
+      className="fixed bottom-5 right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-flotante transition-transform duration-300 hover:scale-105"
     >
       <WhatsAppIcon />
-      <span className="max-w-0 overflow-hidden whitespace-nowrap text-sm font-semibold transition-[max-width] duration-500 ease-lujo group-hover:max-w-40">
-        ¿Te asesoramos?
-      </span>
     </a>
   );
 }

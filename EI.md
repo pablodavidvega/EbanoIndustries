@@ -9,7 +9,7 @@ Documento vivo del proyecto. Se actualiza con cada cambio que se sube a `dev`.
 
 ## 1. Visión
 
-Tienda en línea de muebles con una interfaz inspirada en tugo.co: navegación por categorías, navbar fijo, banner principal, ofertas y un flujo de compra simple. La identidad visual es propia, con colores de madera y un acabado lujoso.
+Tienda en línea de muebles con una interfaz inspirada en tugo.co: navegación por categorías, navbar fijo, banner principal, ofertas y un flujo de compra simple. La identidad visual es propia, con un estilo editorial: fondo blanco, títulos serif, fotografía cálida y un acento de marca.
 
 Se toman de Tugo los **patrones de UX** (estructura, navegación, flujos), no su marca: logo, fotos y textos son de Ébano.
 
@@ -60,6 +60,7 @@ EbanoIndustries/
 │       ├── components/
 │       │   ├── layout/       Navbar, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── product/      ProductCard
+│       │   ├── ui/           SectionTitle
 │       │   └── icons.tsx     íconos SVG
 │       └── lib/              site.ts (config del sitio), format.ts, demo.ts (temporal)
 ├── backend/                  Spring Boot
@@ -163,9 +164,7 @@ npm run dev
 | `/admin/newsletter` | Suscriptores (exportar CSV) |
 
 ### Componentes globales
-- **Navbar fijo**: barra de anuncios (se recoge al hacer scroll), logo, buscador, rastrear pedido, ingresar, carrito, menú de categorías y "Ofertas del mes". En móvil, menú desplegable animado.
-- **Footer**: tarjeta de newsletter, marca y redes, categorías, información y línea de atención.
-- **Botón flotante de WhatsApp**: se expande con "¿Te asesoramos?" al pasar el mouse.
+Ver la sección 7, Sistema de diseño → Componentes.
 
 ---
 
@@ -222,42 +221,61 @@ banners, suscriptores_newsletter (independientes)
 
 ## 7. Sistema de diseño
 
+Estilo **editorial**: fondo blanco, mucho espacio en blanco, fotografía de ambiente cálida, títulos serif grandes y centrados, esquinas rectas, bordes finos y sin sombras pesadas.
+
 Tokens en `frontend/src/app/globals.css`.
 
-### Colores (maderas)
+### Colores
 | Token | Hex | Uso |
 |---|---|---|
-| `ebano` | `#1c1410` | Textos, footer, barra de anuncios |
-| `nogal` | `#4a3020` | Textos secundarios |
-| `caoba` | `#6b3f24` | Hover de botones, descuentos |
-| `roble` | `#9c6b3e` | Color de acción principal (`acento`) |
-| `miel` | `#c9975c` | Detalles dorados, subrayados, foco |
-| `arena` | `#e9dcc8` | Bordes suaves |
-| `crema` | `#f8f3ec` | Fondos de sección |
-| `marfil` | `#fdfaf5` | Fondo general |
+| `tinta` | `#050505` | Texto principal, botón oscuro, barra superior |
+| `gris` | `#6b6b6b` | Texto secundario |
+| `linea` | `#e6e6e6` | Bordes finos y divisores |
+| `niebla` | `#f6f5f3` | Fondos sutiles (newsletter) |
+| `acento` | `#9c6b3e` | **Color de marca**: banners, etiquetas de descuento, "Ofertas" |
+| `acento-oscuro` | `#7a5230` | Hover sobre el acento |
+| `acento-claro` | `#f3ebe2` | Fondos suaves con el acento |
+
+> El acento es provisional (roble). Para cambiar el color de marca solo se editan las tres variables `--color-acento*`.
 
 ### Tipografía
-- **Playfair Display** (`font-display`): títulos, nombres de producto y logo.
-- **Manrope** (`font-sans`): texto general.
+- **Cormorant Garamond** (`font-serif`): títulos de bloque (~48 px, centrados), nombres de producto, logo.
+- **Jost** (`font-sans`): texto y navegación. El menú de categorías va en mayúsculas pequeñas (11 px) con espaciado amplio.
 
-### Sombras
-| Clase | Uso |
-|---|---|
-| `shadow-suave` | Estado normal de tarjetas e inputs |
-| `shadow-lujo` | Elementos elevados (beneficios, tarjetas flotantes) |
-| `shadow-lujo-hover` | Hover de tarjetas, banner, newsletter |
-| `shadow-header` | Navbar al hacer scroll |
-| `shadow-boton` | Botones primarios |
+### Formas y sombras
+- Radio 0 en todo el sitio: los tokens `--radius-*` están en 0. Solo el botón de WhatsApp es redondo.
+- Bordes de 1 px (`border-linea`) en lugar de sombras.
+- `shadow-fina`: línea bajo el header fijo al hacer scroll.
+- `shadow-flotante`: solo para el botón de WhatsApp.
+
+### Fotografía
+- Hero a sangre completa con foto de ambiente de luz cálida y tonos dorados.
+- Las fotos de producto son **lifestyle** (el mueble en un espacio real), en proporción 4:5.
+- Mientras no haya fotos se usa la utilidad `foto-calida` (degradado dorado).
 
 ### Movimiento
-- Curva `ease-lujo` (`cubic-bezier(0.22, 1, 0.36, 1)`) en todas las transiciones.
-- Tarjetas: se elevan (`-translate-y-1.5`) y la imagen hace zoom al pasar el mouse.
-- Enlaces del menú: subrayado dorado animado (`subrayado`).
-- Entradas: `animate-aparecer` (sube y aparece).
+- Curva `ease-suave` (`cubic-bezier(0.22, 1, 0.36, 1)`).
+- Fotos: zoom lento (1,2 s) al pasar el mouse. En la tarjeta de producto aparece desde abajo la franja "Ver producto".
+- Enlaces: subrayado fino animado (`subrayado`).
+- Header: la barra superior se recoge y el logo se compacta al hacer scroll.
 - Se respeta `prefers-reduced-motion`.
 
 ### Utilidades propias
-`boton`, `boton-primario`, `boton-secundario`, `subrayado`, `veta-madera` (relleno con veta de madera mientras no haya fotos).
+| Clase | Uso |
+|---|---|
+| `boton` + `boton-oscuro` / `boton-claro` / `boton-linea` | Botones rectos, mayúsculas pequeñas, borde fino |
+| `subrayado` | Subrayado animado de enlaces |
+| `carrusel` | Fila con scroll horizontal (categorías en móvil) |
+| `foto-calida` | Relleno de foto provisional |
+
+### Componentes
+- **Barra superior** delgada (negra): promoción a la izquierda; Rastrear pedido, Asesoría (WhatsApp) y Mi cuenta a la derecha.
+- **Header**: teléfono a la izquierda, logo centrado, iconos lineales pequeños (buscar, cuenta, carrito) a la derecha. El buscador se despliega bajo el header.
+- **Menú de categorías** centrado bajo el logo, con "Ofertas" en el color de acento. En móvil se vuelve un **carrusel horizontal**, y el menú hamburguesa abre un panel lateral.
+- **SectionTitle** (`components/ui`): antetítulo en acento + título serif centrado.
+- **ProductCard**: foto 4:5, etiqueta de descuento en acento, texto centrado.
+- **Footer**: bloque de newsletter, marca y redes, categorías, información y línea de atención.
+- **WhatsApp**: botón flotante abajo a la derecha.
 
 ---
 
@@ -286,7 +304,11 @@ Tokens en `frontend/src/app/globals.css`.
   - PostgreSQL 17 en Docker (puerto 5433).
   - CI en GitHub Actions para frontend y backend.
 
+- **Rediseño editorial** del frontend con el estilo definido por el usuario: fondo blanco, texto #050505, títulos Cormorant Garamond centrados, navegación en Jost, esquinas rectas, sin sombras pesadas, barra superior con enlaces de servicio, logo centrado, categorías en mayúsculas pequeñas (carrusel en móvil), hero a sangre completa y menú lateral en móvil.
+
 ### Pendientes conocidos
+- **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
+- **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
 - Reemplazar en `frontend/src/lib/site.ts` el número de WhatsApp, el teléfono, el correo y las redes (están marcados con TODO).
 - `frontend/src/lib/demo.ts` es temporal y se elimina en el paso 3.
 - El formulario de newsletter todavía no envía datos (paso 7).

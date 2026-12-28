@@ -2,115 +2,111 @@ import Link from "next/link";
 import { categories } from "@/lib/site";
 import { demoProducts } from "@/lib/demo";
 import ProductCard from "@/components/product/ProductCard";
-import { TruckIcon } from "@/components/icons";
+import SectionTitle from "@/components/ui/SectionTitle";
 
-const benefits = [
-  { title: "Instalación profesional", text: "Nuestro equipo arma e instala tus muebles en casa." },
-  { title: "Pago seguro con PSE", text: "Paga directo desde tu banco, sin complicaciones." },
-  { title: "Rastreo en tiempo real", text: "Sigue tu pedido y la instalación paso a paso." },
+const services = [
+  { title: "Instalación incluida", text: "Armamos e instalamos tus muebles en casa." },
+  { title: "Pago seguro con PSE", text: "Paga directo desde tu banco." },
+  { title: "Asesoría personalizada", text: "Te ayudamos a elegir por WhatsApp." },
+  { title: "Rastreo de tu pedido", text: "Sigue cada paso hasta la instalación." },
 ];
 
-// Página de inicio. Las secciones usan datos de demostración hasta el paso 3.
+// Página de inicio. Usa datos de demostración hasta el paso 3.
 export default function HomePage() {
   return (
     <>
-      {/* Banner principal */}
-      <section className="relative overflow-hidden bg-crema">
-        <div className="absolute -right-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-miel/20 blur-3xl" aria-hidden />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:py-24">
-          <div className="animate-aparecer">
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-roble">Nueva colección 2027</p>
-            <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] md:text-6xl">
-              Muebles que hacen de tu casa un <em className="text-caoba">hogar</em>
-            </h1>
-            <p className="mt-6 max-w-md text-lg text-nogal/80">
-              Maderas nobles, diseño atemporal e instalación incluida. Paga seguro con PSE y rastrea tu pedido en todo momento.
-            </p>
-            <div className="mt-10 flex flex-wrap gap-4">
-              <Link href="/ofertas" className="boton boton-primario">
-                Ver ofertas del mes
-              </Link>
-              <Link href="/categoria/salas" className="boton boton-secundario">
-                Explorar catálogo
-              </Link>
-            </div>
-          </div>
+      {/* Hero: fotografía de ambiente a sangre completa */}
+      <section className="relative flex min-h-[78vh] items-center justify-center overflow-hidden">
+        {/* TODO: reemplazar por <Image fill priority> con la foto de ambiente real */}
+        <div className="foto-calida absolute inset-0" aria-hidden />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/20 to-black/45" aria-hidden />
 
-          <div className="animate-aparecer-lento relative">
-            <div className="veta-madera aspect-[4/3] rounded-[2rem] shadow-lujo-hover" aria-hidden />
-            {/* Tarjeta flotante */}
-            <div className="absolute -bottom-6 -left-4 flex items-center gap-3 rounded-2xl bg-white/95 px-5 py-4 shadow-lujo backdrop-blur md:-left-10">
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-crema text-roble">
-                <TruckIcon />
-              </span>
-              <div>
-                <p className="text-sm font-bold">Instalación incluida</p>
-                <p className="text-xs text-nogal/70">En las principales ciudades</p>
-              </div>
-            </div>
+        <div className="relative animate-aparecer px-5 text-center text-white">
+          <p className="text-[11px] uppercase tracking-[0.4em]">Nueva colección</p>
+          <h1 className="mt-5 font-serif text-5xl font-normal leading-[1.05] md:text-7xl">
+            El arte de habitar
+            <br />
+            <em className="font-light">tu hogar</em>
+          </h1>
+          <div className="mt-10 flex flex-wrap justify-center gap-4">
+            <Link href="/ofertas" className="boton boton-claro">
+              Ver ofertas del mes
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Beneficios */}
-      <section className="mx-auto -mt-8 max-w-7xl px-4">
-        <ul className="relative grid gap-px overflow-hidden rounded-2xl bg-arena shadow-lujo md:grid-cols-3">
-          {benefits.map((benefit) => (
-            <li key={benefit.title} className="bg-white px-8 py-7 transition-colors duration-300 hover:bg-marfil">
-              <p className="font-display text-lg font-semibold">{benefit.title}</p>
-              <p className="mt-1 text-sm text-nogal/70">{benefit.text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Categorías */}
-      <section className="mx-auto max-w-7xl px-4 pt-20">
-        <SectionTitle eyebrow="Explora" title="Compra por categoría" />
-        <ul className="mt-8 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-          {categories.map((category) => (
-            <li key={category.slug}>
-              <Link
-                href={`/categoria/${category.slug}`}
-                className="group relative flex aspect-[3/4] items-end overflow-hidden rounded-2xl shadow-suave transition-all duration-500 ease-lujo hover:-translate-y-1.5 hover:shadow-lujo-hover"
-              >
-                <div className="veta-madera absolute inset-0 transition-transform duration-700 ease-lujo group-hover:scale-110" />
-                <div className="absolute inset-0 bg-gradient-to-t from-ebano/80 via-ebano/10 to-transparent" />
-                <span className="relative p-4 font-display text-lg font-semibold text-white">
-                  {category.name}
-                  <span className="mt-1 block h-0.5 w-6 bg-miel transition-all duration-500 ease-lujo group-hover:w-12" />
-                </span>
-              </Link>
+      {/* Servicios */}
+      <section aria-label="Nuestros servicios" className="border-b border-linea">
+        <ul className="mx-auto grid max-w-7xl grid-cols-2 lg:grid-cols-4">
+          {services.map((service, index) => (
+            <li
+              key={service.title}
+              className={`px-5 py-8 text-center ${index > 0 ? "lg:border-l" : ""} ${index % 2 === 1 ? "border-l" : ""} ${
+                index > 1 ? "border-t lg:border-t-0" : ""
+              } border-linea`}
+            >
+              <p className="text-[11px] font-medium uppercase tracking-[0.2em]">{service.title}</p>
+              <p className="mt-1.5 text-sm text-gris">{service.text}</p>
             </li>
           ))}
         </ul>
       </section>
 
       {/* Ofertas del mes */}
-      <section className="mx-auto max-w-7xl px-4 pt-20">
-        <div className="flex items-end justify-between gap-4">
-          <SectionTitle eyebrow="Solo este mes" title="Ofertas del mes" />
-          <Link href="/ofertas" className="subrayado shrink-0 text-sm font-semibold text-roble">
-            Ver todas
-          </Link>
-        </div>
-        <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-labelledby="ofertas-titulo" className="mx-auto max-w-7xl px-5 py-20 md:py-28">
+        <SectionTitle id="ofertas-titulo" eyebrow="Solo este mes" title="Ofertas del mes" />
+        <ul className="mt-14 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-8">
           {demoProducts.map((product) => (
             <li key={product.slug}>
               <ProductCard product={product} />
             </li>
           ))}
         </ul>
+        <div className="mt-14 text-center">
+          <Link href="/ofertas" className="boton boton-linea">
+            Ver todas las ofertas
+          </Link>
+        </div>
+      </section>
+
+      {/* Banner de marca con el color de acento */}
+      <section className="bg-acento text-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 md:grid-cols-2 md:py-20">
+          <div className="text-center md:text-left">
+            <p className="text-[11px] uppercase tracking-[0.35em] text-white/80">Diseñado para durar</p>
+            <h2 className="mt-4 font-serif text-4xl leading-tight md:text-5xl">
+              Maderas nobles, <em className="font-light">acabados a mano</em>
+            </h2>
+            <p className="mt-5 text-white/85 md:max-w-md">
+              Cada pieza se fabrica con materiales seleccionados y llega a tu casa lista para disfrutar, con instalación incluida.
+            </p>
+            <Link href="/nosotros" className="boton boton-claro mt-8">
+              Conoce nuestra historia
+            </Link>
+          </div>
+          <div className="foto-calida aspect-[4/3]" aria-hidden />
+        </div>
+      </section>
+
+      {/* Categorías */}
+      <section aria-labelledby="categorias-titulo" className="mx-auto max-w-7xl px-5 py-20 md:py-28">
+        <SectionTitle id="categorias-titulo" eyebrow="Explora" title="Espacios para cada momento" />
+        <ul className="mt-14 grid grid-cols-2 gap-4 md:grid-cols-3 lg:gap-6">
+          {categories.map((category) => (
+            <li key={category.slug}>
+              <Link href={`/categoria/${category.slug}`} className="group relative block aspect-[4/5] overflow-hidden md:aspect-[4/3]">
+                <div className="foto-calida absolute inset-0 transition-transform duration-[1200ms] ease-suave group-hover:scale-[1.05]" />
+                <div className="absolute inset-0 bg-black/15 transition-colors duration-500 group-hover:bg-black/30" />
+                <span className="absolute inset-x-0 bottom-6 text-center text-white">
+                  <span className="block font-serif text-2xl md:text-3xl">{category.name}</span>
+                  <span className="subrayado mt-2 inline-block text-[10px] uppercase tracking-[0.25em]">Ver colección</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
-  );
-}
-
-function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return (
-    <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.3em] text-roble">{eyebrow}</p>
-      <h2 className="mt-2 font-display text-3xl font-bold md:text-4xl">{title}</h2>
-    </div>
   );
 }
