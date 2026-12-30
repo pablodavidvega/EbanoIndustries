@@ -1,6 +1,15 @@
-# Perfil de desarrollo: agrega los datos de demostración del catálogo.
+# Perfil de desarrollo: datos de demostración y valores de prueba.
 # Se activa solo con: ./mvnw spring-boot:run (configurado en pom.xml) y en las pruebas.
-# En producción NO se activa, así que los datos de demo nunca llegan a la base real.
+# En producción NO se activa, así que nada de esto llega a la base real.
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev-data
+
+app:
+  auth:
+    # Clave pública de desarrollo: en producción se usa la variable JWT_SECRET
+    jwt-secret: ${JWT_SECRET:solo-para-desarrollo-no-usar-en-produccion}
+    cookie-secure: false # en local no hay HTTPS
+  admin:
+    email: ${ADMIN_EMAIL:admin@ebano.local}
+    password: ${ADMIN_PASSWORD:ebano-admin-dev}

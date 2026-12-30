@@ -3,10 +3,10 @@
 export const site = {
   name: "Ébano Industries",
   description: "Muebles para tu hogar con diseño, calidad e instalación incluida.",
-  // TODO: reemplazar por el número real (formato internacional sin +, ej. 573001234567)
-  whatsapp: "573000000000",
-  phone: "+57 300 000 0000",
-  email: "contacto@ebanoindustries.com",
+  // Formato internacional sin + (57 = Colombia)
+  whatsapp: "573102140519",
+  phone: "+57 310 214 0519",
+  email: "pablo.david.vega1@gmail.com",
   schedule: "Lunes a sábado, 8:00 a. m. – 6:00 p. m.",
   // TODO: reemplazar por los perfiles reales
   social: [

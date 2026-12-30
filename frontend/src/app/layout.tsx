@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Jost } from "next/font/google";
+import { Suspense } from "react";
+import CuentaLink, { CuentaIcono } from "@/components/layout/CuentaLink";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import WhatsAppButton from "@/components/layout/WhatsAppButton";
@@ -35,7 +37,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-CO" className={`${jost.variable} ${cormorant.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <Navbar categorias={categorias.map(({ nombre, slug }) => ({ nombre, slug }))} />
+        <Navbar
+          categorias={categorias.map(({ nombre, slug }) => ({ nombre, slug }))}
+          cuenta={
+            <Suspense fallback={<CuentaIcono />}>
+              <CuentaLink />
+            </Suspense>
+          }
+        />
         <main className="flex-1">{children}</main>
         <Footer />
         <WhatsAppButton />

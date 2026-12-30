@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { site, whatsappLink } from "@/lib/site";
 import type { CategoriaRef } from "@/lib/catalogo";
 import { ActiveCategoryLinks, CategoryLinks } from "@/components/layout/CategoryLinks";
-import { CartIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "@/components/icons";
+import { CartIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/icons";
 
 const iconButton = "p-2 transition-colors duration-300 hover:text-acento";
 
-export default function Navbar({ categorias }: { categorias: CategoriaRef[] }) {
+/** `cuenta`: ícono de cuenta. Llega desde el servidor porque depende de la sesión. */
+export default function Navbar({ categorias, cuenta }: { categorias: CategoriaRef[]; cuenta: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -102,9 +103,7 @@ export default function Navbar({ categorias }: { categorias: CategoriaRef[] }) {
             >
               {searchOpen ? <CloseIcon /> : <SearchIcon />}
             </button>
-            <Link href="/ingresar" className={`${iconButton} hidden sm:block`} aria-label="Mi cuenta">
-              <UserIcon />
-            </Link>
+            {cuenta}
             <Link href="/carrito" className={`${iconButton} relative`} aria-label="Carrito, 0 productos">
               <CartIcon />
               <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center bg-acento px-1 text-[10px] font-medium text-white">
@@ -184,7 +183,7 @@ export default function Navbar({ categorias }: { categorias: CategoriaRef[] }) {
           </ul>
           <ul className="space-y-3 border-t border-linea px-5 py-6 text-sm text-gris">
             <li><Link href="/rastreo" onClick={closeMenu}>Rastrear pedido</Link></li>
-            <li><Link href="/ingresar" onClick={closeMenu}>Mi cuenta</Link></li>
+            <li><Link href="/cuenta" onClick={closeMenu}>Mi cuenta</Link></li>
             <li><a href={`tel:${site.phone.replace(/\s/g, "")}`}>Línea de atención {site.phone}</a></li>
           </ul>
         </aside>

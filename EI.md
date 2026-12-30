@@ -33,7 +33,7 @@ Se toman de Tugo los **patrones de UX** (estructura, navegación, flujos), no su
 |---|---|---|
 | Frontend | Next.js (App Router, Turbopack) + React + TypeScript | 16.5 / 19.3 |
 | Estilos | Tailwind CSS | 4.3 |
-| Backend | Java + Spring Boot (Web MVC, Data JPA, Validation, Actuator) | 21 / 4.2.1 |
+| Backend | Java + Spring Boot (Web MVC, Data JPA, Validation, Security, Actuator) | 21 / 4.2.1 |
 | Base de datos | PostgreSQL | 17 |
 | Migraciones | Flyway | incluido en Spring Boot |
 | Build backend | Maven Wrapper (`mvnw`), no hace falta instalar Maven | 3.10 |
@@ -57,28 +57,35 @@ EbanoIndustries/
 ├── frontend/                 Next.js
 │   └── src/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
-│       │                     /buscar, /ofertas, not-found, error
+│       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /admin,
+│       │                     not-found, error
 │       ├── components/
-│       │   ├── layout/       Navbar, CategoryLinks, Footer, NewsletterForm, WhatsAppButton
+│       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
-│       │   ├── ui/           SectionTitle
+│       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
+│       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
 │       └── lib/
 │           ├── api.ts        cliente de la API con caché (solo servidor)
 │           ├── catalogo.ts   tipos y utilidades compartidas (servidor y navegador)
+│           ├── sesion.ts     usuario con sesión (solo servidor)
+│           ├── usuario.ts    tipos de la cuenta, departamentos, leerVolver
+│           ├── enviar.ts     envío de formularios a la API (navegador)
 │           ├── site.ts       configuración del sitio (contacto, redes, enlaces)
 │           └── format.ts     precios COP, fechas, medidas
 ├── backend/                  Spring Boot
 │   └── src/main/
 │       ├── java/com/ebanoindustries/api/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
-│       │   ├── config/       CorsConfig, ClockConfig
+│       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
+│       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
+│       │   ├── config/       ClockConfig, ErroresValidacion
 │       │   └── health/       HealthController
 │       └── resources/
 │           ├── application.yml       configuración base
 │           ├── application-dev.yml   perfil dev (agrega los datos de demo)
-│           ├── db/migration/         migraciones Flyway (V1 esquema, V2 búsqueda)
+│           ├── db/migration/         migraciones Flyway (V1 esquema, V2 búsqueda, V3 habeas data)
 │           └── db/dev-data/          R__datos_demo.sql (solo perfil dev)
 ├── docker-compose.yml        PostgreSQL local
 ├── .env.example              variables de la base local
@@ -97,7 +104,7 @@ docker compose up -d
 
 # 2. Backend → http://localhost:8080
 cd backend
-./mvnw spring-boot:run          # Windows: .\mvnw.cmd spring-boot:run
+./mvnw spring-boot:run          
                                 # usa el perfil "dev": carga 6 categorías, 21 productos y 6 ofertas de demo
 
 # 3. Frontend → http://localhost:3000
@@ -122,6 +129,16 @@ npm run dev
 | GET | `/api/categorias/{slug}` | Una categoría (404 si no existe) |
 | GET | `/api/productos` | Listado paginado con filtros (ver abajo) |
 | GET | `/api/productos/{slug}` | Ficha completa: galería, medidas, oferta vigente (404 si no existe) |
+| POST | `/api/auth/registro` | Crea un cliente e inicia sesión |
+| POST | `/api/auth/login` | Inicia sesión |
+| POST | `/api/auth/logout` | Cierra sesión |
+| GET | `/api/auth/me` | Usuario actual (401 si no hay sesión) |
+| PUT | `/api/cuenta/perfil` | Cambia nombre, teléfono y documento 🔒 |
+| GET / POST | `/api/cuenta/direcciones` | Lista o crea direcciones (máximo 10) 🔒 |
+| PUT / DELETE | `/api/cuenta/direcciones/{id}` | Edita o elimina una dirección propia 🔒 |
+| — | `/api/admin/**` | Reservado para el rol ADMIN (paso 6) 🔑 |
+
+🔒 requiere sesión · 🔑 requiere rol ADMIN
 
 Parámetros de `/api/productos` (todos opcionales y combinables):
 
@@ -133,7 +150,7 @@ Parámetros de `/api/productos` (todos opcionales y combinables):
 | `orden` | `precio-asc` | `relevancia` (por defecto), `nuevos`, `precio-asc`, `precio-desc`, `nombre` |
 | `page` / `size` | `0` / `12` | Página (desde 0) y tamaño (máximo 48) |
 
-Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el mensaje en `detail`.
+Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el mensaje en `detail`. Si falla la validación de un formulario, `errores` trae el mensaje de cada campo.
 
 > **Nota:** el orden por precio usa el precio normal, no el de oferta.
 
@@ -145,6 +162,9 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `ebano` / `ebano` / `ebano_dev` | Credenciales (solo desarrollo) |
 | `PORT` | `8080` | Puerto de la API |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Orígenes del frontend, separados por coma |
+| `JWT_SECRET` | (ninguno; en `dev` hay una de prueba) | Clave para firmar las sesiones. **Obligatoria en producción**, mínimo 32 caracteres. Si se cambia, todos deben volver a ingresar |
+| `COOKIE_SECURE` | `true` (`false` en `dev`) | La cookie de sesión solo viaja por HTTPS |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | (ninguno; en `dev` hay uno de prueba) | Primer administrador. Se crea al arrancar si ese correo no existe |
 | `SPRING_PROFILES_ACTIVE` | (ninguno) | **Nunca** usar `dev` en producción: cargaría los datos de demo |
 
 ### Variables de entorno del frontend
@@ -152,6 +172,34 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 |---|---|
 | `API_URL` | URL de la API vista desde el servidor de Next (si no está, usa `NEXT_PUBLIC_API_URL`) |
 | `NEXT_PUBLIC_API_URL` | URL pública de la API (ver `frontend/.env.example`). Por defecto `http://localhost:8080` |
+
+> `API_URL` también define a dónde reenvía Next las llamadas a `/api/...`. Ese valor se fija al hacer el build: si cambia, hay que volver a construir el frontend.
+
+### Cuentas y sesión
+
+**Cómo funciona**
+1. El usuario se registra o ingresa. La API revisa la contraseña (guardada con BCrypt, nunca en texto).
+2. La API responde con la cookie `ebano_sesion`, que dura 7 días. Contiene un JWT firmado con el id del usuario.
+3. El navegador envía la cookie en cada petición. La API busca al usuario y revisa su rol y que esté activo.
+
+**Decisiones**
+
+| Decisión | Por qué |
+|---|---|
+| Cookie `httpOnly` y no `localStorage` | Ningún script de la página puede leer la sesión |
+| El navegador llama a `/api/...` en el mismo dominio y Next lo reenvía a Spring Boot (`rewrites`) | La cookie es propia del sitio; Safari bloquea las de otros dominios |
+| `SameSite=Lax` + CORS | Otro sitio no puede hacer acciones en nombre del usuario |
+| El rol se consulta en la base en cada petición | Desactivar una cuenta o cambiar su rol se aplica de inmediato |
+| Toda ruta nueva de la API exige sesión, salvo las marcadas como públicas en `SecurityConfig` | Si se olvida configurar una, queda cerrada y no abierta |
+| El registro siempre crea un `CLIENTE` | Nadie puede registrarse como administrador |
+
+**Roles**
+- **CLIENTE:** su perfil y sus direcciones (y sus pedidos, desde el paso 5).
+- **ADMIN:** además, `/admin`. Desde allí subirá fotos de productos y manejará los banners, categorías, ofertas y pedidos (paso 6).
+
+**Administrador de prueba (solo en local):** el correo y la contraseña están en `backend/src/main/resources/application-dev.yml`. En producción se definen con `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
+
+**Proteger una página nueva:** dentro de `<Suspense>`, llamar `await exigirUsuario("/ruta")` (de `lib/sesion.ts`). Si no hay sesión, lleva a `/ingresar` y después regresa a esa página.
 
 ### Caché del catálogo en el frontend
 - Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
@@ -222,7 +270,7 @@ banners, suscriptores_newsletter (independientes)
 
 | Tabla | Propósito | Notas |
 |---|---|---|
-| `usuarios` | Clientes y administradores | `rol` CLIENTE/ADMIN; `proveedor_auth` LOCAL/GOOGLE; `password_hash` es NULL si solo usa Google; `documento` lo pide PSE |
+| `usuarios` | Clientes y administradores | `rol` CLIENTE/ADMIN; `proveedor_auth` LOCAL/GOOGLE; `password_hash` es NULL si solo usa Google; `documento` lo pide PSE; `acepta_datos_en` guarda cuándo autorizó el uso de sus datos (Habeas Data) |
 | `direcciones` | Direcciones guardadas del cliente | `principal` marca la predeterminada |
 | `categorias` | Categorías del menú | `slug` para la URL; `padre_id` permite subcategorías |
 | `productos` | Catálogo | Precio en COP, stock, medidas en cm, `requiere_instalacion`, `destacado` |
@@ -316,6 +364,8 @@ Tokens en `frontend/src/app/globals.css`.
 - **Ficha de producto**: galería con miniaturas, migas de pan, precio y oferta con fecha de vigencia, disponibilidad, botón de WhatsApp con el producto y la referencia, tabla de especificaciones y "También te puede gustar".
 - **Footer**: bloque de newsletter, marca y redes, categorías, información y línea de atención.
 - **WhatsApp**: botón flotante abajo a la derecha.
+- **Ícono de cuenta**: con sesión iniciada muestra un punto en el color de acento.
+- **Campo** y **Aviso** (`components/ui`): entrada de formulario con su error debajo, y mensaje general junto al botón de enviar.
 
 ---
 
@@ -326,9 +376,9 @@ Tokens en `frontend/src/app/globals.css`.
 | 1 | Mapa de pantallas y modelo de datos | ✅ Hecho |
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
-| 4 | Autenticación: correo y Google, roles, Spring Security + JWT | Pendiente |
+| 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
 | 5 | Carrito y checkout con Wompi (PSE) en sandbox | Pendiente |
-| 6 | Rastreo de pedido e instalación, correos, panel de administración | Pendiente |
+| 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | Pendiente |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
 ---
@@ -355,10 +405,22 @@ Tokens en `frontend/src/app/globals.css`.
 - **Corrección:** el header temblaba cuando el scroll estaba cerca del tope. Ahora mantiene un alto constante.
 - **Texto más grande:** base de 17 px desde tablet, menú y etiquetas en mayúsculas de 13 px.
 
+### 2026-12-29
+- **Paso 4, cuentas con correo y contraseña:**
+  - Backend: registro, inicio y cierre de sesión, perfil, direcciones y permisos por rol. Migración `V3__autorizacion_datos.sql`. 16 pruebas nuevas; 28 en total, todas pasan.
+  - Frontend: `/ingresar`, `/registro`, `/cuenta` y `/admin` (por ahora solo muestra las secciones que vendrán). El header indica si hay sesión.
+  - `CorsConfig` se eliminó: CORS ahora está en `SecurityConfig`.
+- **Datos de contacto reales** en `frontend/src/lib/site.ts`: WhatsApp, teléfono y correo.
+
 ### Pendientes conocidos
+- **Ingreso con Google**: falta crear el Client ID de OAuth en Google Cloud Console.
+- **Recuperar contraseña** (`/recuperar`): necesita el envío de correos (paso 6). El registro tampoco verifica todavía que el correo sea del usuario.
+- **Límite de intentos de ingreso**: agregarlo antes de publicar el sitio, para frenar a quien pruebe contraseñas.
+- **Política de datos** (`/privacidad`): el registro enlaza a ella, pero la página se crea en el paso 7. Debe existir antes de recibir clientes reales.
+- **Filtros por precio, material y color** en las categorías.
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
 - **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
-- Reemplazar en `frontend/src/lib/site.ts` el número de WhatsApp, el teléfono, el correo y las redes (están marcados con TODO).
+- Reemplazar en `frontend/src/lib/site.ts` los enlaces de redes sociales (marcados con TODO).
 - El botón "Agregar al carrito" está deshabilitado hasta el paso 5.
 - Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
