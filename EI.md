@@ -5,6 +5,8 @@ Documento vivo del proyecto. Se actualiza con cada cambio que se sube a `dev`.
 **Repositorio:** https://github.com/pablodavidvega/EbanoIndustries
 **Ramas:** `dev` (trabajo diario, cada cambio se sube aquí) → `main` (versión estable).
 
+> **¿Retomando el trabajo?** Empieza por la [sección 10](#10-para-retomar).
+
 ---
 
 ## 1. Visión
@@ -424,3 +426,51 @@ Tokens en `frontend/src/app/globals.css`.
 - El botón "Agregar al carrito" está deshabilitado hasta el paso 5.
 - Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
+
+---
+
+## 10. Para retomar
+
+_Actualizado: 2026-12-29._
+
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Todo está subido en `dev` y el CI pasa.
+
+### Encender el proyecto (Windows)
+1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
+2. Backend: `cd backend` y luego `.\mvnw.cmd spring-boot:run`
+3. Frontend, en otra terminal: `cd frontend` y luego `npm run dev`
+4. Abrir http://localhost:3000. Los datos del administrador de prueba están en `application-dev.yml`.
+
+### Lo siguiente: paso 5, carrito y pago
+
+En este orden, y cada parte se puede probar sola:
+
+| # | Parte | Qué se hace |
+|---|---|---|
+| 1 | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
+| 2 | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
+| 3 | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
+| 4 | Pago | Wompi en modo de pruebas (sandbox) con PSE, webhook con firma verificada y página `/checkout/resultado` |
+
+Las tablas ya existen desde la migración V1.
+
+**Reglas que no se pueden olvidar**
+- El servidor calcula precios, ofertas y total. Nunca se confía en los valores que envía el navegador.
+- Se revisa el stock al crear el pedido, y se descuenta sin vender dos veces la última unidad.
+- El pedido pasa a `PAGADO` solo con el webhook de Wompi verificado.
+- Wompi no puede llamar a `localhost`: para probar el webhook en local hace falta un túnel (URL pública temporal).
+
+### Decisiones pendientes
+
+| Decisión | Recomendación |
+|---|---|
+| ¿Se puede comprar sin cuenta? | No por ahora: la tabla `pedidos` exige un usuario. El visitante arma el carrito e ingresa al pagar |
+| ¿Cuánto cuesta el envío? | Confirmar. El sitio anuncia "Envío e instalación incluidos", así que se tomaría como $0 |
+| ¿Cuándo se descuenta el stock? | Al crear el pedido, y se devuelve si el pago falla o vence |
+
+### Lo que debe conseguir David
+- [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas** (para la parte 4)
+- [ ] Client ID de OAuth en Google Cloud Console (para terminar el paso 4)
+- [ ] Color de marca, fotos reales y enlaces de redes sociales
+
+Las llaves y secretos van en variables de entorno. Nunca en el repositorio ni en el chat.
