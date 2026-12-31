@@ -42,7 +42,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/health", "/actuator/health", "/api/categorias/**",
                                 "/api/productos/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login",
-                                "/api/auth/logout", "/api/rastreo").permitAll()
+                                "/api/auth/logout", "/api/rastreo", "/api/pagos/wompi/eventos").permitAll()
                         // Solo administradores
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // Todo lo demás exige sesión, incluidas las rutas nuevas que se olviden aquí

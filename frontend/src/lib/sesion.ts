@@ -57,12 +57,18 @@ export async function exigirAdmin(ruta: string): Promise<Usuario> {
   return usuario;
 }
 
-export async function getPedidosAdmin(filtro: { estado?: string; q?: string; pagina: number }): Promise<ListadoPedidos> {
+export async function getPedidosAdmin(filtro: {
+  estado?: string;
+  q?: string;
+  porDevolver?: boolean;
+  pagina: number;
+}): Promise<ListadoPedidos> {
   const params = new URLSearchParams({ page: String(filtro.pagina - 1) });
   if (filtro.estado) params.set("estado", filtro.estado);
   if (filtro.q) params.set("q", filtro.q);
+  if (filtro.porDevolver) params.set("porDevolver", "true");
   const listado = await getConSesion<ListadoPedidos>(`/api/admin/pedidos?${params}`);
-  return listado ?? { pagina: { items: [], page: 0, size: 0, total: 0, totalPages: 0 }, conteos: {} };
+  return listado ?? { pagina: { items: [], page: 0, size: 0, total: 0, totalPages: 0 }, conteos: {}, porDevolver: 0 };
 }
 
 export function getPedidoAdmin(codigo: string): Promise<PedidoAdmin | null> {

@@ -25,10 +25,15 @@ public final class PedidosAdminDtos {
     }
 
     /** `conteos`: cuántos pedidos hay en cada estado, sin importar los filtros. */
-    public record ListadoDto(PageDto<FilaPedidoDto> pagina, Map<String, Long> conteos) {
+    public record ListadoDto(PageDto<FilaPedidoDto> pagina, Map<String, Long> conteos, long porDevolver) {
     }
 
     public record ClienteDto(String nombre, String email, String telefono, String documento) {
+    }
+
+    /** `devolucion`: null, PENDIENTE o HECHA. `novedad` explica qué revisar. */
+    public record PagoDto(Long id, String estado, String metodo, BigDecimal monto, String transaccionId,
+            String devolucion, String novedad, Instant fecha) {
     }
 
     /** Datos internos de la instalación: el cliente no los ve. */
@@ -37,7 +42,8 @@ public final class PedidosAdminDtos {
 
     /** `siguientes...` son los únicos cambios de estado que la API acepta en este momento. */
     public record PedidoAdminDto(PedidoDto pedido, ClienteDto cliente, TecnicoDto tecnico, List<String> siguientes,
-            List<String> siguientesInstalacion, boolean sePuedeAgendar, boolean sePuedeSimularPago) {
+            List<String> siguientesInstalacion, boolean sePuedeAgendar, boolean sePuedeSimularPago,
+            List<PagoDto> pagos) {
     }
 
     /** La nota queda en el historial y la ve el cliente. */

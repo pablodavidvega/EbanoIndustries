@@ -6,6 +6,7 @@ import { ESTADOS_PEDIDO } from "@/lib/pedido";
 import { exigirAdmin, getPedidoAdmin } from "@/lib/sesion";
 import AccionesPedido from "@/components/admin/AccionesPedido";
 import InstalacionAdmin from "@/components/admin/InstalacionAdmin";
+import PagosAdmin from "@/components/admin/PagosAdmin";
 import PageHeader from "@/components/catalog/PageHeader";
 import { Envio, Productos } from "@/components/pedido/DetallePedido";
 import Seguimiento from "@/components/pedido/Seguimiento";
@@ -47,6 +48,7 @@ async function Contenido({ params }: Pick<Props, "params">) {
           {/* key: al cambiar de estado los formularios empiezan limpios */}
           <AccionesPedido key={pedido.estado} datos={datos} />
           {pedido.instalacion && <InstalacionAdmin key={`${pedido.instalacion.historial.length}`} datos={datos} />}
+          {datos.pagos.length > 0 && <PagosAdmin datos={datos} />}
           <Productos pedido={pedido} />
         </div>
         <div className="min-w-0 space-y-12">

@@ -63,15 +63,15 @@ EbanoIndustries/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
 │       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /cuenta/pedidos/[codigo],
 │       │                     /admin, /admin/pedidos/[codigo], /admin/instalaciones,
-│       │                     /carrito, /checkout, /rastreo,
+│       │                     /carrito, /checkout, /checkout/resultado/[codigo], /rastreo,
 │       │                     not-found, error
 │       ├── components/
 │       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
 │       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito, useLineasCarrito
-│       │   ├── pedido/       Checkout, CancelarPedido, Seguimiento, DetallePedido, RastreoForm
-│       │   ├── admin/        AccionesPedido, InstalacionAdmin, useAccion
+│       │   ├── pedido/       Checkout, CancelarPedido, Seguimiento, DetallePedido, RastreoForm, PagarPedido, ResultadoPago
+│       │   ├── admin/        AccionesPedido, InstalacionAdmin, PagosAdmin, useAccion
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -91,6 +91,7 @@ EbanoIndustries/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
 │       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
 │       │   ├── carrito/      CarritoService, CarritoController (tabla carrito_items)
+│       │   ├── pago/         PagoController, PagoService, ClienteWompi, FirmaWompi, WompiProperties
 │       │   ├── pedido/       PedidoService, PedidoController, RastreoController, PedidosVencidos (tarea cada minuto),
 │       │   │                 PedidosAdminService y PedidosAdminController (panel), PagoSimuladoController (solo dev)
 │       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
@@ -156,14 +157,18 @@ npm run dev
 | GET / POST | `/api/pedidos` | Lista los pedidos propios o crea uno con el carrito de la cuenta 🔒 |
 | GET | `/api/pedidos/{codigo}` | Detalle con productos, entrega e historial 🔒 |
 | POST | `/api/pedidos/{codigo}/cancelar` | Cancela un pedido sin pagar y devuelve el stock 🔒 |
+| POST | `/api/pedidos/{codigo}/pago` | Registra un intento y devuelve el formulario firmado para Wompi 🔑 |
+| POST | `/api/pedidos/{codigo}/pago/verificar` | Le pregunta a Wompi por la transacción y actualiza el pedido 🔑 |
+| POST | `/api/pagos/wompi/eventos` | Webhook de Wompi. Público: solo vale si la firma es correcta |
 | POST | `/api/rastreo` | Estado de un pedido con su código y el correo de la compra (sin sesión) |
-| GET | `/api/admin/pedidos` | Lista con `estado`, `q` y `page`, más el conteo por estado 🔑 |
+| GET | `/api/admin/pedidos` | Lista con `estado`, `q`, `porDevolver` y `page`, más el conteo por estado 🔑 |
 | GET | `/api/admin/pedidos/{codigo}` | Detalle con cliente, técnico y cambios permitidos 🔑 |
 | POST | `/api/admin/pedidos/{codigo}/estado` | Cambia el estado del pedido, con nota 🔑 |
 | PUT | `/api/admin/pedidos/{codigo}/instalacion` | Agenda la instalación o cambia fecha, franja o técnico 🔑 |
 | POST | `/api/admin/pedidos/{codigo}/instalacion/estado` | Avanza la instalación 🔑 |
 | GET | `/api/admin/instalaciones` | Instalaciones por agendar y próximas 🔑 |
 | POST | `/api/admin/pedidos/{codigo}/simular-pago` | **Solo perfil `dev`**: marca el pedido como pagado 🔑 |
+| POST | `/api/admin/pedidos/{codigo}/pagos/{pagoId}/devuelto` | Deja constancia de una devolución hecha en Wompi 🔑 |
 | — | `/api/admin/**` | Todo lo demás está reservado para el rol ADMIN 🔑 |
 
 🔒 requiere sesión · 🔑 requiere rol ADMIN
@@ -270,10 +275,30 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 
 ### Panel de pedidos
 - **Pedido:** `PAGADO → EN_PREPARACION → DESPACHADO → ENTREGADO`. Se puede cancelar hasta `EN_PREPARACION`, con motivo obligatorio; el stock vuelve, pero **la devolución del dinero se hace aparte en Wompi**.
-- **Nadie marca un pedido como pagado a mano.** Lo hará el webhook de Wompi llamando a `PedidoService.marcarPagado`. Para probar sin Wompi, el panel muestra "Simular pago", que solo existe en el perfil `dev`.
+- **Nadie marca un pedido como pagado a mano.** Solo lo hace un pago confirmado por Wompi (`PedidoService.recibirPago`). Para probar sin Wompi, el panel muestra "Simular pago", que solo existe en el perfil `dev`.
 - **Instalación:** se abre sola al pagarse un pedido con productos que la requieren. `PENDIENTE → AGENDADA → EN_CAMINO → INSTALADA`. Si la visita falla, "Cambiar agenda" la devuelve a `AGENDADA`.
 - El cliente ve los estados, la fecha, la franja y las notas del estado. **No ve** el técnico ni las notas internas.
 - La API dice qué cambios son posibles (`siguientes`) y el panel solo muestra esos botones. Las reglas están en `PedidosAdminService`.
+
+### Pago con Wompi
+1. "Pagar" registra un intento en `pagos` con su propia referencia y lleva al checkout de Wompi. El monto y la firma se calculan en el servidor.
+2. Wompi regresa a `/checkout/resultado/[codigo]?id=...`. Esa página **no decide nada**: pregunta a la API cada 4 segundos.
+3. El resultado se conoce por dos caminos, y repetirlos no cambia nada:
+   - **Webhook** (`/api/pagos/wompi/eventos`) con la firma verificada. Es el principal.
+   - **Consulta a Wompi** de servidor a servidor al regresar, si está la llave privada. Permite probar en local sin webhook.
+
+| Caso | Qué pasa |
+|---|---|
+| Pago rechazado | El pedido sigue reservado y se puede intentar de nuevo |
+| Pago en proceso al vencer el pedido | Se esperan 30 minutos más. Mientras tanto no se puede pagar otra vez ni cancelar |
+| Se aprueba después de vencer | Se reactiva si hay stock; si no, queda **por devolver** |
+| Se aprueba un pedido que canceló una persona | No se reactiva: queda por devolver |
+| Pago repetido o por otro valor | Queda por devolver |
+| El administrador cancela un pedido pagado | Queda por devolver |
+
+- **El sistema no devuelve dinero.** `/admin/pedidos` avisa cuántas devoluciones hay; se hacen en Wompi y luego se marcan como hechas.
+- El ambiente lo define la llave pública: `pub_test_` usa sandbox y `pub_prod_`, producción. Las cuatro llaves deben ser del mismo ambiente.
+- **Por confirmar con un evento real:** el hash de ejemplo del [webhook en la documentación](https://docs.wompi.co/docs/colombia/eventos/) no corresponde a su propia cadena. Se programó según los pasos descritos allí.
 
 ### Llaves locales
 Copiar `backend/secretos.properties.example` como `backend/secretos.properties` y poner ahí las llaves de pruebas. Está en `.gitignore` y solo lo lee el perfil `dev`.
@@ -297,7 +322,7 @@ Copiar `backend/secretos.properties.example` como `backend/secretos.properties` 
 | `/producto/[slug]` | Detalle de producto | Galería, precio u oferta, medidas, material, instalación, agregar al carrito, consultar por WhatsApp |
 | `/carrito` | Carrito | Ítems, cantidades, subtotal |
 | `/checkout` | Checkout | Datos de envío, resumen, pago PSE |
-| `/checkout/resultado` | Resultado del pago | Aprobado, rechazado o pendiente |
+| `/checkout/resultado/[codigo]` | Resultado del pago | Aprobado, rechazado o pendiente |
 | `/rastreo` | Rastrear pedido | Código de pedido + correo → línea de tiempo del pedido y de la instalación |
 | `/ingresar`, `/registro` | Acceso | Correo y contraseña, botón de Google |
 | `/recuperar` | Recuperar contraseña | |
@@ -358,7 +383,7 @@ banners, suscriptores_newsletter (independientes)
 | `pedidos` | Orden de compra | `vence_en` es el límite para pagar; `codigo` público para rastreo (ej. `EI-2027-000123`); copia de la dirección de envío |
 | `pedido_items` | Líneas del pedido | Copia el nombre, SKU y precio para que el histórico no cambie |
 | `pedido_historial` | Línea de tiempo del rastreo | Un registro por cada cambio de estado |
-| `pagos` | Transacciones con Wompi | `referencia` propia, `transaccion_id` de Wompi, `respuesta` JSONB para auditoría |
+| `pagos` | Transacciones con Wompi | `referencia` propia, `transaccion_id` de Wompi, `respuesta` JSONB para auditoría; `devolucion` y `novedad` |
 | `instalaciones` | Instalación del pedido | Fecha, franja horaria, técnico |
 | `instalacion_historial` | Línea de tiempo de la instalación | |
 | `suscriptores_newsletter` | Newsletter | `acepta_datos` guarda la autorización de Habeas Data |
@@ -374,7 +399,7 @@ banners, suscriptores_newsletter (independientes)
 ### Reglas de diseño del modelo
 - Los montos son `NUMERIC(14,2)` en el SQL y `BigDecimal` en Java. Nunca `double`.
 - El esquema solo cambia con una nueva migración Flyway (`V2__...sql`). Hibernate está en `ddl-auto: validate`.
-- Un pedido pasa a `PAGADO` **solo** cuando llega el webhook de Wompi con la firma verificada, nunca por lo que diga el frontend.
+- Un pedido pasa a `PAGADO` **solo** cuando Wompi confirma el pago al servidor (webhook firmado o consulta directa), nunca por lo que diga el frontend.
 - Cada cambio de estado de pedido o instalación inserta una fila en su historial y envía un correo al cliente.
 
 ---
@@ -473,7 +498,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
-| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito y checkout hechos (partes 1 a 3 de 4) |
+| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Programado; falta probar con las llaves de Wompi |
 | 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | 🟡 Hechos el rastreo y el panel de pedidos e instalaciones |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
@@ -521,6 +546,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
   - Frontend: `/checkout`, `/cuenta/pedidos` y `/cuenta/pedidos/[codigo]`, con cancelación.
 - **Paso 6, rastreo:** `/api/rastreo` y página `/rastreo`, con línea de tiempo del pedido y de la instalación. 2 pruebas nuevas; 49 en total, todas pasan.
 - **Paso 6, panel de pedidos:** `/admin/pedidos` (búsqueda, filtros y detalle), cambio de estado, cancelación, agenda de instalaciones en `/admin/instalaciones` y pago simulado para desarrollo. 5 pruebas nuevas; 54 en total, todas pasan.
+- **Paso 5, parte 4, pago con Wompi:** checkout firmado, webhook, verificación, página de resultado, pagos tardíos y devoluciones en el panel. Migración `V5__pagos_devolucion.sql`. 13 pruebas nuevas; 67 en total, todas pasan. **Falta probarlo contra Wompi**: se probó con llaves inventadas y eventos simulados.
 - **Responsive** queda como requisito de cada pantalla (sección 7). Corregido: la barra de orden de los listados se salía a 320 px.
 
 ### Pendientes conocidos
@@ -532,7 +558,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
 - **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
 - Reemplazar en `frontend/src/lib/site.ts` los enlaces de redes sociales (marcados con TODO).
-- El botón "Pagar" del pedido está deshabilitado hasta conectar Wompi (paso 5, parte 4).
+- **Pago con Wompi:** sin llaves, el botón "Pagar" avisa que el pago aún no está disponible. Al publicar, registrar en Wompi la URL de eventos (`https://DOMINIO/api/pagos/wompi/eventos`) y definir `SITIO_URL` y las variables `WOMPI_*`.
 - Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
 
@@ -542,7 +568,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 
 _Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Del paso 6 ya están el rastreo y el panel de pedidos; siguen productos y fotos. Todo está subido en `dev`.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. El paso 5 está programado completo; falta probar el pago con las llaves de pruebas de Wompi. Del paso 6 ya están el rastreo y el panel de pedidos; siguen productos y fotos. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -559,7 +585,7 @@ En este orden, y cada parte se puede probar sola:
 | 1 ✅ | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
 | 2 ✅ | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
 | 3 ✅ | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
-| 4 | Pago | Wompi en modo de pruebas (sandbox) con PSE, webhook con firma verificada y página `/checkout/resultado` |
+| 4 🟡 | Pago | Wompi con PSE, webhook con firma verificada y página de resultado. Falta probarlo con las llaves de sandbox |
 
 Las tablas ya existen desde la migración V1.
 
@@ -567,18 +593,17 @@ Las tablas ya existen desde la migración V1.
 - Cada pantalla se prueba en celular, tablet y escritorio (ver [Responsive](#responsive)).
 - El servidor calcula precios, ofertas y total. Nunca se confía en los valores que envía el navegador.
 - Se revisa el stock al crear el pedido, y se descuenta sin vender dos veces la última unidad.
-- El pedido pasa a `PAGADO` solo con el webhook de Wompi verificado.
-- Un pago puede aprobarse cuando el pedido ya venció (PSE tarda). Antes de vencer un pedido hay que revisar si tiene un pago en curso, y definir qué hacer si llega tarde.
-- El webhook debe usar `PedidoService.marcarPagado`: cambia el estado y abre la instalación si hace falta.
-- Wompi no puede llamar a `localhost`: para probar el webhook en local hace falta un túnel (URL pública temporal).
+- El pedido pasa a `PAGADO` solo cuando Wompi lo confirma al servidor.
+- Wompi no puede llamar a `localhost`: para probar el webhook en local hace falta un túnel (URL pública temporal). Con la llave privada se puede probar el resto sin él.
 
 ### Decisiones tomadas (2026-12-31)
 - Para comprar hay que tener cuenta.
 - El envío cuesta $0.
 - El stock se descuenta al crear el pedido y se devuelve si no se paga en 1 hora.
+- Si un pago se aprueba tarde, el pedido se reactiva si hay stock; si no, se marca para devolución.
 
 ### Lo que debe conseguir David
-- [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas**: llave pública, secreto de integridad y secreto de eventos (para la parte 4). Van en `backend/secretos.properties`
+- [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas**: llave pública, llave privada, secreto de integridad y secreto de eventos (para probar el pago). No hacen falta el RUT ni la cuenta bancaria hasta cobrar de verdad. Van en `backend/secretos.properties`
 - [ ] Client ID de OAuth en Google Cloud Console (para terminar el paso 4)
 - [ ] Color de marca, fotos reales y enlaces de redes sociales
 

@@ -8,6 +8,7 @@ import { exigirUsuario, getPedido } from "@/lib/sesion";
 import PageHeader from "@/components/catalog/PageHeader";
 import { Envio, Productos } from "@/components/pedido/DetallePedido";
 import CancelarPedido from "@/components/pedido/CancelarPedido";
+import PagarPedido from "@/components/pedido/PagarPedido";
 
 export const metadata: Metadata = { title: "Pedido", robots: { index: false } };
 
@@ -60,11 +61,17 @@ function PorPagar({ pedido }: { pedido: Pedido }) {
           antes, el pedido se cancela.
         </p>
       )}
-      {/* El pago con Wompi es la parte 4 del paso 5 */}
-      <button type="button" disabled className="boton boton-oscuro mt-6 cursor-not-allowed px-5 opacity-50">
-        Pagar (muy pronto)
-      </button>
-      <CancelarPedido codigo={pedido.codigo} />
+      {pedido.pago === "PENDIENTE" ? (
+        <p className="mt-6">Tu pago está en proceso. El pedido se actualizará cuando el banco confirme.</p>
+      ) : pedido.pago === "APROBADO" ? (
+        <p className="mt-6">Estamos revisando tu pago. No pagues de nuevo: te contactaremos.</p>
+      ) : (
+        <>
+          {pedido.pago && <p className="mt-6">El último intento de pago no se completó. Puedes intentarlo de nuevo.</p>}
+          <PagarPedido codigo={pedido.codigo} />
+          <CancelarPedido codigo={pedido.codigo} />
+        </>
+      )}
     </div>
   );
 }

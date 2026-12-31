@@ -19,6 +19,16 @@ export const ESTADOS_INSTALACION = {
   CANCELADA: "Cancelada",
 } as const;
 
+export const ESTADOS_PAGO = {
+  PENDIENTE: "En proceso",
+  APROBADO: "Aprobado",
+  RECHAZADO: "Rechazado",
+  ANULADO: "Anulado",
+  ERROR: "Con error",
+} as const;
+
+export type EstadoPago = keyof typeof ESTADOS_PAGO;
+
 export type EstadoPedido = keyof typeof ESTADOS_PEDIDO;
 
 export type Paso<E extends string> = { estado: E; nota: string | null; fecha: string };
@@ -71,6 +81,8 @@ export type Pedido = {
   items: { nombre: string; sku: string; precioUnitario: number; cantidad: number; subtotal: number }[];
   historial: Paso<EstadoPedido>[];
   instalacion: Instalacion | null;
+  /** Última transacción que llegó a Wompi. */
+  pago: EstadoPago | null;
 };
 
 // ---------------------------------------------------------------------
@@ -80,7 +92,23 @@ export type EstadoInstalacion = keyof typeof ESTADOS_INSTALACION;
 
 export type FilaPedido = PedidoResumen & { cliente: string; ciudad: string; instalacion: EstadoInstalacion | null };
 
-export type ListadoPedidos = { pagina: Pagina<FilaPedido>; conteos: Partial<Record<EstadoPedido, number>> };
+export type ListadoPedidos = {
+  pagina: Pagina<FilaPedido>;
+  conteos: Partial<Record<EstadoPedido, number>>;
+  /** Pedidos con dinero por devolver. */
+  porDevolver: number;
+};
+
+export type PagoAdmin = {
+  id: number;
+  estado: EstadoPago;
+  metodo: string | null;
+  monto: number;
+  transaccionId: string;
+  devolucion: "PENDIENTE" | "HECHA" | null;
+  novedad: string | null;
+  fecha: string;
+};
 
 export type PedidoAdmin = {
   pedido: Pedido;
@@ -91,6 +119,7 @@ export type PedidoAdmin = {
   siguientesInstalacion: EstadoInstalacion[];
   sePuedeAgendar: boolean;
   sePuedeSimularPago: boolean;
+  pagos: PagoAdmin[];
 };
 
 export type FilaInstalacion = {

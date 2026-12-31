@@ -56,6 +56,14 @@ public class PedidoService {
     private static final BigDecimal COSTO_ENVIO = BigDecimal.ZERO;
     static final ZoneId COLOMBIA = ZoneId.of("America/Bogota");
 
+    /** Tiempo extra para un pago que el banco aún no confirma. */
+    private static final Duration PRORROGA = Duration.ofMinutes(30);
+
+    /** Qué pasó con el pedido al recibir un pago aprobado. Los tres últimos exigen devolver el dinero. */
+    public enum ResultadoPago {
+        PAGADO, REACTIVADO, SIN_STOCK, CANCELADO, YA_PAGADO
+    }
+
     private record Fila(Long id, String nombre, String sku, BigDecimal precio, int stock, boolean visible) {
     }
 
@@ -189,6 +197,14 @@ public class PedidoService {
                 .list();
         List<HistorialDto> historial = historial(id);
         InstalacionDto instalacion = instalacion(id);
+        String pago = jdbc.sql("""
+                SELECT estado FROM pagos WHERE pedido_id = :id AND transaccion_id IS NOT NULL
+                ORDER BY actualizado_en DESC, id DESC LIMIT 1
+                """)
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .orElse(null);
         return jdbc.sql("SELECT * FROM pedidos WHERE id = :id")
                 .param("id", id)
                 .query((rs, n) -> new PedidoDto(rs.getString("codigo"), rs.getString("estado"),
@@ -198,7 +214,7 @@ public class PedidoService {
                                 rs.getString("envio_departamento"), rs.getString("envio_ciudad"),
                                 rs.getString("envio_direccion"), rs.getString("envio_detalle")),
                         rs.getString("notas"), instante(rs, "creado_en"), instante(rs, "vence_en"), items, historial,
-                        instalacion))
+                        instalacion, pago))
                 .single();
     }
 
@@ -260,22 +276,43 @@ public class PedidoService {
     }
 
     public PedidoDto cancelar(Long usuarioId, String codigo) {
-        if (!cancelar(buscarId(usuarioId, codigo), "PENDIENTE_PAGO", "Cancelado por el cliente", usuarioId)) {
+        Long id = buscarId(usuarioId, codigo);
+        if (tienePagoEnCurso(id)) {
+            throw conflicto("Hay un pago en proceso. Espera la confirmación del banco");
+        }
+        if (!cancelar(id, "PENDIENTE_PAGO", "Cancelado por el cliente", usuarioId)) {
             throw conflicto("Este pedido ya no se puede cancelar aquí. Escríbenos y te ayudamos");
         }
         return obtener(usuarioId, codigo);
     }
 
+    /** Hay una transacción en Wompi sin resultado (PSE puede tardar). Se deja de esperar tras la prórroga. */
+    @Transactional(readOnly = true)
+    public boolean tienePagoEnCurso(Long pedidoId) {
+        return jdbc.sql("""
+                SELECT count(*) FROM pagos g JOIN pedidos p ON p.id = g.pedido_id
+                WHERE g.pedido_id = :id AND g.estado = 'PENDIENTE' AND g.transaccion_id IS NOT NULL
+                  AND p.vence_en > :limite
+                """)
+                .param("id", pedidoId)
+                .param("limite", Timestamp.from(clock.instant().minus(PRORROGA)))
+                .query(Integer.class)
+                .single() > 0;
+    }
+
     /**
-     * Cancela un pedido cuyo plazo de pago terminó. false si no hay ninguno.
+     * Cancela un pedido cuyo plazo de pago terminó. Si hay un pago en curso espera la prórroga. false si no hay ninguno.
      * Va de uno en uno para que cada cancelación sea su propia transacción.
      */
     public boolean vencerSiguiente() {
         Optional<Long> vencido = jdbc.sql("""
-                SELECT id FROM pedidos WHERE estado = 'PENDIENTE_PAGO' AND vence_en <= :ahora
+                SELECT id FROM pedidos p WHERE estado = 'PENDIENTE_PAGO' AND vence_en <= :ahora
+                  AND (vence_en <= :limite OR NOT EXISTS (SELECT 1 FROM pagos g WHERE g.pedido_id = p.id
+                       AND g.estado = 'PENDIENTE' AND g.transaccion_id IS NOT NULL))
                 ORDER BY vence_en LIMIT 1 FOR UPDATE SKIP LOCKED
                 """)
                 .param("ahora", Timestamp.from(clock.instant()))
+                .param("limite", Timestamp.from(clock.instant().minus(PRORROGA)))
                 .query(Long.class)
                 .optional();
         return vencido.isPresent()
@@ -316,11 +353,72 @@ public class PedidoService {
     }
 
     /**
+     * Aplica un pago aprobado y verificado. Quien llama ya bloqueó la fila del pedido.
+     * Si el pedido venció, se reactiva cuando todavía hay unidades. Si lo canceló una persona, no se reactiva.
+     */
+    public ResultadoPago recibirPago(Long pedidoId) {
+        String estado = jdbc.sql("SELECT estado FROM pedidos WHERE id = :id")
+                .param("id", pedidoId).query(String.class).single();
+        if (estado.equals("PENDIENTE_PAGO")) {
+            marcarPagado(pedidoId, "Pago aprobado");
+            return ResultadoPago.PAGADO;
+        }
+        if (!estado.equals("CANCELADO")) {
+            return ResultadoPago.YA_PAGADO;
+        }
+        // Sin usuario en el historial = lo canceló el sistema por vencimiento
+        boolean vencio = jdbc.sql("""
+                SELECT usuario_id IS NULL FROM pedido_historial WHERE pedido_id = :id AND estado = 'CANCELADO'
+                ORDER BY creado_en DESC, id DESC LIMIT 1
+                """)
+                .param("id", pedidoId).query(Boolean.class).single();
+        if (!vencio) {
+            registrar(pedidoId, "CANCELADO", "Recibimos un pago de este pedido cancelado. Te devolveremos el dinero",
+                    null);
+            return ResultadoPago.CANCELADO;
+        }
+        if (!volverAReservar(pedidoId)) {
+            registrar(pedidoId, "CANCELADO",
+                    "Tu pago llegó después del plazo y ya no quedan unidades. Te devolveremos el dinero", null);
+            return ResultadoPago.SIN_STOCK;
+        }
+        marcarPagado(pedidoId, "CANCELADO", "Recibimos tu pago y reactivamos el pedido");
+        return ResultadoPago.REACTIVADO;
+    }
+
+    /** Descuenta otra vez el stock de un pedido vencido. false, sin cambiar nada, si falta algún producto. */
+    private boolean volverAReservar(Long pedidoId) {
+        jdbc.sql("""
+                SELECT id FROM productos WHERE id IN (SELECT producto_id FROM pedido_items WHERE pedido_id = :id)
+                ORDER BY id FOR UPDATE
+                """)
+                .param("id", pedidoId).query(Long.class).list();
+        int faltantes = jdbc.sql("""
+                SELECT count(*) FROM pedido_items i LEFT JOIN productos p ON p.id = i.producto_id
+                WHERE i.pedido_id = :id AND (p.id IS NULL OR p.stock < i.cantidad)
+                """)
+                .param("id", pedidoId).query(Integer.class).single();
+        if (faltantes > 0) {
+            return false;
+        }
+        jdbc.sql("""
+                UPDATE productos p SET stock = p.stock - i.cantidad
+                FROM pedido_items i WHERE i.pedido_id = :id AND i.producto_id = p.id
+                """)
+                .param("id", pedidoId).update();
+        return true;
+    }
+
+    /**
      * Confirma el pago y, si algún producto lo requiere, abre su instalación.
      * false si el pedido ya no estaba pendiente. Solo debe llamarse con un pago verificado.
      */
     boolean marcarPagado(Long pedidoId, String nota) {
-        if (!cambiarEstado(pedidoId, "PENDIENTE_PAGO", "PAGADO", nota, null)) {
+        return marcarPagado(pedidoId, "PENDIENTE_PAGO", nota);
+    }
+
+    private boolean marcarPagado(Long pedidoId, String desde, String nota) {
+        if (!cambiarEstado(pedidoId, desde, "PAGADO", nota, null)) {
             return false;
         }
         jdbc.sql("""

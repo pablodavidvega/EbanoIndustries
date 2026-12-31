@@ -34,8 +34,8 @@ public class PedidosAdminController {
 
     @GetMapping("/pedidos")
     public ListadoDto listar(@RequestParam(defaultValue = "") String estado, @RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "0") int page) {
-        return admin.listar(estado, q, page);
+            @RequestParam(defaultValue = "false") boolean porDevolver, @RequestParam(defaultValue = "0") int page) {
+        return admin.listar(estado, q, porDevolver, page);
     }
 
     @GetMapping("/pedidos/{codigo}")
@@ -60,6 +60,12 @@ public class PedidosAdminController {
     public PedidoAdminDto cambiarInstalacion(@AuthenticationPrincipal SesionUsuario sesion,
             @PathVariable String codigo, @Valid @RequestBody CambioEstadoRequest datos) {
         return admin.cambiarInstalacion(sesion.id(), codigo, datos);
+    }
+
+    /** El dinero se devuelve en Wompi; aquí solo se deja constancia. */
+    @PostMapping("/pedidos/{codigo}/pagos/{pagoId}/devuelto")
+    public PedidoAdminDto marcarDevuelto(@PathVariable String codigo, @PathVariable Long pagoId) {
+        return admin.marcarDevuelto(codigo, pagoId);
     }
 
     /** Instalaciones sin terminar: primero las que faltan por agendar y luego por fecha. */

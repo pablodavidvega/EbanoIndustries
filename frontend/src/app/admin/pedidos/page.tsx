@@ -29,12 +29,23 @@ async function Listado({ searchParams }: Pick<Props, "searchParams">) {
   const leido = leerTexto(sp, "estado");
   const estado = leido && leido in ESTADOS_PEDIDO ? (leido as EstadoPedido) : undefined;
   const q = leerTexto(sp, "q")?.slice(0, 100);
+  const devolver = leerTexto(sp, "porDevolver") === "true";
   const pagina = leerPagina(sp);
-  const { pagina: resultado, conteos } = await getPedidosAdmin({ estado, q, pagina });
-  const params = { ...(estado && { estado }), ...(q && { q }) };
+  const { pagina: resultado, conteos, porDevolver } = await getPedidosAdmin({ estado, q, porDevolver: devolver, pagina });
+  const params = { ...(estado && { estado }), ...(q && { q }), ...(devolver && { porDevolver: "true" }) };
 
   return (
     <>
+      {devolver ? (
+        <p className="mb-8 border-l-2 border-acento bg-acento-claro px-4 py-3 text-sm">
+          Solo pedidos con dinero por devolver. <Link href="/admin/pedidos" className="subrayado py-2">Ver todos</Link>
+        </p>
+      ) : porDevolver > 0 && (
+        <p className="mb-8 border-l-2 border-acento bg-acento-claro px-4 py-3 text-sm">
+          {porDevolver === 1 ? "Hay 1 pedido" : `Hay ${porDevolver} pedidos`} con dinero por devolver.{" "}
+          <Link href="/admin/pedidos?porDevolver=true" className="subrayado py-2">Revisar</Link>
+        </p>
+      )}
       <form action="/admin/pedidos" role="search" className="flex flex-col gap-3 sm:flex-row">
         {estado && <input type="hidden" name="estado" value={estado} />}
         <label htmlFor="q-pedidos" className="sr-only">Buscar pedidos</label>

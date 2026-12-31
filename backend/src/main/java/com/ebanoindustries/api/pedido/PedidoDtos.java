@@ -60,9 +60,12 @@ public final class PedidoDtos {
             List<HistorialDto> historial, InstalacionDto instalacion) {
     }
 
-    /** `subtotal` es a precio normal; `descuento` es lo que restan las ofertas. */
+    /**
+     * `subtotal` es a precio normal; `descuento` es lo que restan las ofertas.
+     * `pago` es el estado de la última transacción que llegó a Wompi (null si no hay).
+     */
     public record PedidoDto(String codigo, String estado, BigDecimal subtotal, BigDecimal descuento,
             BigDecimal costoEnvio, BigDecimal total, EnvioDto envio, String notas, Instant creadoEn, Instant venceEn,
-            List<PedidoItemDto> items, List<HistorialDto> historial, InstalacionDto instalacion) {
+            List<PedidoItemDto> items, List<HistorialDto> historial, InstalacionDto instalacion, String pago) {
     }
 }
