@@ -19,6 +19,13 @@ export function formatFecha(iso: string) {
   return fecha.format(new Date(iso));
 }
 
+/** Día sin hora ("2027-01-15"). Se lee en UTC para que no cambie de día por la zona horaria. */
+export function formatDia(dia: string) {
+  return new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(`${dia}T00:00:00Z`),
+  );
+}
+
 const fechaHora = new Intl.DateTimeFormat("es-CO", {
   day: "numeric",
   month: "long",

@@ -2,6 +2,9 @@
 # Se activa solo con: ./mvnw spring-boot:run (configurado en pom.xml) y en las pruebas.
 # En producción NO se activa, así que nada de esto llega a la base real.
 spring:
+  config:
+    # Llaves de prueba de cada quien; el archivo es opcional y no se sube a Git
+    import: optional:file:./secretos.properties
   flyway:
     locations: classpath:db/migration,classpath:db/dev-data
 

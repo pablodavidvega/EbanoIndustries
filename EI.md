@@ -62,14 +62,14 @@ EbanoIndustries/
 │   └── src/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
 │       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /cuenta/pedidos/[codigo],
-│       │                     /admin, /carrito, /checkout,
+│       │                     /admin, /carrito, /checkout, /rastreo,
 │       │                     not-found, error
 │       ├── components/
 │       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
 │       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito, useLineasCarrito
-│       │   ├── pedido/       Checkout, CancelarPedido
+│       │   ├── pedido/       Checkout, CancelarPedido, Seguimiento, RastreoForm
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -89,7 +89,7 @@ EbanoIndustries/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
 │       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
 │       │   ├── carrito/      CarritoService, CarritoController (tabla carrito_items)
-│       │   ├── pedido/       PedidoService, PedidoController, PedidosVencidos (tarea cada minuto)
+│       │   ├── pedido/       PedidoService, PedidoController, RastreoController, PedidosVencidos (tarea cada minuto)
 │       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
 │       │   ├── config/       ClockConfig, ErroresValidacion
 │       │   └── health/       HealthController
@@ -153,6 +153,7 @@ npm run dev
 | GET / POST | `/api/pedidos` | Lista los pedidos propios o crea uno con el carrito de la cuenta 🔒 |
 | GET | `/api/pedidos/{codigo}` | Detalle con productos, entrega e historial 🔒 |
 | POST | `/api/pedidos/{codigo}/cancelar` | Cancela un pedido sin pagar y devuelve el stock 🔒 |
+| POST | `/api/rastreo` | Estado de un pedido con su código y el correo de la compra (sin sesión) |
 | — | `/api/admin/**` | Reservado para el rol ADMIN (paso 6) 🔑 |
 
 🔒 requiere sesión · 🔑 requiere rol ADMIN
@@ -249,6 +250,16 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 | Las filas se bloquean siempre en el mismo orden: usuario y luego productos por id | Dos clientes no compran la misma última unidad, y dos compras no se bloquean entre sí |
 
 > El consecutivo del código puede tener saltos (por ejemplo, si una compra falla a mitad de camino o al correr las pruebas). Es normal.
+
+### Rastreo
+- `/rastreo` pide el código y el correo de la compra, sin iniciar sesión. Muestra productos y las líneas de tiempo del pedido y de la instalación. **No muestra** dirección, teléfono ni valores.
+- Si falla el código o el correo, el mensaje es el mismo: no se revela cuál existe.
+- Es `POST` para que el correo no quede en la URL.
+- Las notas del historial **las ve el cliente**: no escribir en ellas comentarios internos.
+- `Seguimiento` es el mismo componente en `/rastreo` y en `/cuenta/pedidos/[codigo]`.
+
+### Llaves locales
+Copiar `backend/secretos.properties.example` como `backend/secretos.properties` y poner ahí las llaves de pruebas. Está en `.gitignore` y solo lo lee el perfil `dev`.
 
 ### Caché del catálogo en el frontend
 - Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
@@ -446,7 +457,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
 | 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito y checkout hechos (partes 1 a 3 de 4) |
-| 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | Pendiente |
+| 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | 🟡 Rastreo hecho; los estados se cambiarán desde el panel |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
 ---
@@ -491,12 +502,13 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 - **Paso 5, parte 3, checkout y pedidos:**
   - Backend: `/api/pedidos`, reserva de stock, vencimiento automático y migración `V4__pedidos_vencimiento.sql`. 10 pruebas nuevas; 47 en total, todas pasan. Una simula a cinco clientes comprando la última unidad a la vez.
   - Frontend: `/checkout`, `/cuenta/pedidos` y `/cuenta/pedidos/[codigo]`, con cancelación.
+- **Paso 6, rastreo:** `/api/rastreo` y página `/rastreo`, con línea de tiempo del pedido y de la instalación. 2 pruebas nuevas; 49 en total, todas pasan.
 - **Responsive** queda como requisito de cada pantalla (sección 7). Corregido: la barra de orden de los listados se salía a 320 px.
 
 ### Pendientes conocidos
 - **Ingreso con Google**: falta crear el Client ID de OAuth en Google Cloud Console.
 - **Recuperar contraseña** (`/recuperar`): necesita el envío de correos (paso 6). El registro tampoco verifica todavía que el correo sea del usuario.
-- **Límite de intentos de ingreso**: agregarlo antes de publicar el sitio, para frenar a quien pruebe contraseñas.
+- **Límite de intentos** en el ingreso y en el rastreo: agregarlo antes de publicar el sitio, para frenar a quien pruebe contraseñas o códigos de pedido.
 - **Política de datos** (`/privacidad`): el registro enlaza a ella, pero la página se crea en el paso 7. Debe existir antes de recibir clientes reales.
 - **Filtros por precio, material y color** en las categorías.
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
@@ -512,7 +524,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 
 _Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Todo está subido en `dev`.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Del paso 6 ya está el rastreo; mientras llegan las llaves se puede avanzar con el panel de administración. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -548,7 +560,7 @@ Las tablas ya existen desde la migración V1.
 - El stock se descuenta al crear el pedido y se devuelve si no se paga en 1 hora.
 
 ### Lo que debe conseguir David
-- [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas** (para la parte 4)
+- [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas**: llave pública, secreto de integridad y secreto de eventos (para la parte 4). Van en `backend/secretos.properties`
 - [ ] Client ID de OAuth en Google Cloud Console (para terminar el paso 4)
 - [ ] Color de marca, fotos reales y enlaces de redes sociales
 

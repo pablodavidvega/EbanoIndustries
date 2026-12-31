@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Llaves locales (ver secretos.properties.example)
+secretos.properties

@@ -2,6 +2,7 @@ package com.ebanoindustries.api.pedido;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import jakarta.validation.constraints.NotBlank;
@@ -42,9 +43,26 @@ public final class PedidoDtos {
     public record HistorialDto(String estado, String nota, Instant fecha) {
     }
 
+    /** null si el pedido no lleva instalación o aún no se ha programado. `fecha` es el día agendado. */
+    public record InstalacionDto(String estado, LocalDate fecha, String franja, List<HistorialDto> historial) {
+    }
+
+    public record RastreoRequest(
+            @NotBlank(message = "Escribe el código del pedido") @Size(max = 20, message = "Revisa el código") String codigo,
+            @NotBlank(message = "Escribe el correo de la compra") @Size(max = 255, message = "Revisa el correo") String email) {
+    }
+
+    public record RastreoItemDto(String nombre, int cantidad) {
+    }
+
+    /** Lo que ve cualquiera con el código y el correo: sin dirección, teléfono ni valores. */
+    public record RastreoDto(String codigo, String estado, Instant creadoEn, List<RastreoItemDto> items,
+            List<HistorialDto> historial, InstalacionDto instalacion) {
+    }
+
     /** `subtotal` es a precio normal; `descuento` es lo que restan las ofertas. */
     public record PedidoDto(String codigo, String estado, BigDecimal subtotal, BigDecimal descuento,
             BigDecimal costoEnvio, BigDecimal total, EnvioDto envio, String notas, Instant creadoEn, Instant venceEn,
-            List<PedidoItemDto> items, List<HistorialDto> historial) {
+            List<PedidoItemDto> items, List<HistorialDto> historial, InstalacionDto instalacion) {
     }
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import Seguimiento from "@/components/pedido/Seguimiento";
 import { formatCOP, formatFechaHora } from "@/lib/format";
 import { ESTADOS_PEDIDO, type Pedido } from "@/lib/pedido";
 import { exigirUsuario, getPedido } from "@/lib/sesion";
@@ -41,7 +42,7 @@ async function Contenido({ params }: Pick<PageProps<"/cuenta/pedidos/[codigo]">,
         <Productos pedido={pedido} />
         <div className="space-y-12">
           <Envio pedido={pedido} />
-          <Historial pedido={pedido} />
+          <Seguimiento pedido={pedido} />
         </div>
       </div>
     </>
@@ -120,23 +121,6 @@ function Envio({ pedido: { envio, notas } }: { pedido: Pedido }) {
       {envio.detalle && <p className="text-sm text-gris">{envio.detalle}</p>}
       <p className="text-sm text-gris">{envio.ciudad}, {envio.departamento}</p>
       {notas && <p className="mt-3 whitespace-pre-line text-sm text-gris">{notas}</p>}
-    </section>
-  );
-}
-
-function Historial({ pedido }: { pedido: Pedido }) {
-  return (
-    <section aria-labelledby="titulo-historial">
-      <h2 id="titulo-historial" className="mb-4 font-serif text-3xl">Seguimiento</h2>
-      <ol className="space-y-5 border-l border-linea pl-5">
-        {pedido.historial.map((paso, i) => (
-          <li key={i}>
-            <p>{ESTADOS_PEDIDO[paso.estado]}</p>
-            <p className="text-sm text-gris">{formatFechaHora(paso.fecha)}</p>
-            {paso.nota && <p className="text-sm text-gris">{paso.nota}</p>}
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }

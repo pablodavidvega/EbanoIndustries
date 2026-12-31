@@ -9,7 +9,35 @@ export const ESTADOS_PEDIDO = {
   CANCELADO: "Cancelado",
 } as const;
 
+export const ESTADOS_INSTALACION = {
+  PENDIENTE: "Por agendar",
+  AGENDADA: "Agendada",
+  EN_CAMINO: "En camino",
+  INSTALADA: "Instalada",
+  CANCELADA: "Cancelada",
+} as const;
+
 export type EstadoPedido = keyof typeof ESTADOS_PEDIDO;
+
+export type Paso<E extends string> = { estado: E; nota: string | null; fecha: string };
+
+export type Instalacion = {
+  estado: keyof typeof ESTADOS_INSTALACION;
+  /** Día agendado (AAAA-MM-DD). */
+  fecha: string | null;
+  franja: string | null;
+  historial: Paso<keyof typeof ESTADOS_INSTALACION>[];
+};
+
+/** Lo que se ve al rastrear sin sesión. */
+export type Rastreo = {
+  codigo: string;
+  estado: EstadoPedido;
+  creadoEn: string;
+  items: { nombre: string; cantidad: number }[];
+  historial: Paso<EstadoPedido>[];
+  instalacion: Instalacion | null;
+};
 
 export type PedidoResumen = {
   codigo: string;
@@ -39,5 +67,6 @@ export type Pedido = {
   creadoEn: string;
   venceEn: string | null;
   items: { nombre: string; sku: string; precioUnitario: number; cantidad: number; subtotal: number }[];
-  historial: { estado: EstadoPedido; nota: string | null; fecha: string }[];
+  historial: Paso<EstadoPedido>[];
+  instalacion: Instalacion | null;
 };

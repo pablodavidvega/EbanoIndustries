@@ -7,8 +7,10 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -27,9 +29,12 @@ import com.ebanoindustries.api.catalogo.CatalogoService;
 import com.ebanoindustries.api.pedido.PedidoDtos.CrearPedidoRequest;
 import com.ebanoindustries.api.pedido.PedidoDtos.EnvioDto;
 import com.ebanoindustries.api.pedido.PedidoDtos.HistorialDto;
+import com.ebanoindustries.api.pedido.PedidoDtos.InstalacionDto;
 import com.ebanoindustries.api.pedido.PedidoDtos.PedidoDto;
 import com.ebanoindustries.api.pedido.PedidoDtos.PedidoItemDto;
 import com.ebanoindustries.api.pedido.PedidoDtos.PedidoResumenDto;
+import com.ebanoindustries.api.pedido.PedidoDtos.RastreoDto;
+import com.ebanoindustries.api.pedido.PedidoDtos.RastreoItemDto;
 import com.ebanoindustries.api.usuario.Direccion;
 import com.ebanoindustries.api.usuario.DireccionRepository;
 
@@ -178,13 +183,8 @@ public class PedidoService {
                 .query((rs, n) -> new PedidoItemDto(rs.getString("nombre_producto"), rs.getString("sku"),
                         rs.getBigDecimal("precio_unitario"), rs.getInt("cantidad"), rs.getBigDecimal("subtotal")))
                 .list();
-        List<HistorialDto> historial = jdbc.sql("""
-                SELECT estado, nota, creado_en FROM pedido_historial WHERE pedido_id = :id ORDER BY creado_en, id
-                """)
-                .param("id", id)
-                .query((rs, n) -> new HistorialDto(rs.getString("estado"), rs.getString("nota"),
-                        instante(rs, "creado_en")))
-                .list();
+        List<HistorialDto> historial = historial(id);
+        InstalacionDto instalacion = instalacion(id);
         return jdbc.sql("SELECT * FROM pedidos WHERE id = :id")
                 .param("id", id)
                 .query((rs, n) -> new PedidoDto(rs.getString("codigo"), rs.getString("estado"),
@@ -193,8 +193,66 @@ public class PedidoService {
                         new EnvioDto(rs.getString("envio_nombre"), rs.getString("envio_telefono"),
                                 rs.getString("envio_departamento"), rs.getString("envio_ciudad"),
                                 rs.getString("envio_direccion"), rs.getString("envio_detalle")),
-                        rs.getString("notas"), instante(rs, "creado_en"), instante(rs, "vence_en"), items, historial))
+                        rs.getString("notas"), instante(rs, "creado_en"), instante(rs, "vence_en"), items, historial,
+                        instalacion))
                 .single();
+    }
+
+    /** El mismo 404 si falla el código o el correo: no se revela cuál existe. */
+    @Transactional(readOnly = true)
+    public RastreoDto rastrear(String codigo, String email) {
+        Long id = jdbc.sql("""
+                SELECT p.id FROM pedidos p JOIN usuarios u ON u.id = p.usuario_id
+                WHERE p.codigo = :codigo AND lower(u.email) = :email
+                """)
+                .param("codigo", codigo.strip().toUpperCase(Locale.ROOT))
+                .param("email", email.strip().toLowerCase(Locale.ROOT))
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "No encontramos un pedido con ese código y correo"));
+        List<RastreoItemDto> items = jdbc.sql(
+                "SELECT nombre_producto, cantidad FROM pedido_items WHERE pedido_id = :id ORDER BY id")
+                .param("id", id)
+                .query((rs, n) -> new RastreoItemDto(rs.getString("nombre_producto"), rs.getInt("cantidad")))
+                .list();
+        List<HistorialDto> historial = historial(id);
+        InstalacionDto instalacion = instalacion(id);
+        return jdbc.sql("SELECT codigo, estado, creado_en FROM pedidos WHERE id = :id")
+                .param("id", id)
+                .query((rs, n) -> new RastreoDto(rs.getString("codigo"), rs.getString("estado"),
+                        instante(rs, "creado_en"), items, historial, instalacion))
+                .single();
+    }
+
+    private List<HistorialDto> historial(Long pedidoId) {
+        return jdbc.sql("""
+                SELECT estado, nota, creado_en FROM pedido_historial WHERE pedido_id = :id ORDER BY creado_en, id
+                """)
+                .param("id", pedidoId)
+                .query(PedidoService::pasoHistorial)
+                .list();
+    }
+
+    private InstalacionDto instalacion(Long pedidoId) {
+        List<HistorialDto> pasos = jdbc.sql("""
+                SELECT h.estado, h.nota, h.creado_en
+                FROM instalacion_historial h JOIN instalaciones i ON i.id = h.instalacion_id
+                WHERE i.pedido_id = :id ORDER BY h.creado_en, h.id
+                """)
+                .param("id", pedidoId)
+                .query(PedidoService::pasoHistorial)
+                .list();
+        return jdbc.sql("SELECT estado, fecha_agendada, franja_horaria FROM instalaciones WHERE pedido_id = :id")
+                .param("id", pedidoId)
+                .query((rs, n) -> new InstalacionDto(rs.getString("estado"),
+                        rs.getObject("fecha_agendada", LocalDate.class), rs.getString("franja_horaria"), pasos))
+                .optional()
+                .orElse(null);
+    }
+
+    private static HistorialDto pasoHistorial(ResultSet rs, int fila) throws SQLException {
+        return new HistorialDto(rs.getString("estado"), rs.getString("nota"), instante(rs, "creado_en"));
     }
 
     public PedidoDto cancelar(Long usuarioId, String codigo) {

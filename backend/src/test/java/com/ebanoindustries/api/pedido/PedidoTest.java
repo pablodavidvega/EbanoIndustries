@@ -173,6 +173,47 @@ class PedidoTest {
                 .andExpect(jsonPath("$.detail", containsString("pendientes de pago")));
     }
 
+    @Test
+    void rastreaSinSesionConCodigoYCorreo() throws Exception {
+        agregar(ana, normal, 2);
+        String codigo = codigo(crear(ana, direccion, 2000));
+        rastrear(" " + codigo.toLowerCase() + " ", "ANA@prueba.test")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE_PAGO"))
+                .andExpect(jsonPath("$.items[0].cantidad").value(2))
+                .andExpect(jsonPath("$.historial", hasSize(1)))
+                .andExpect(jsonPath("$.instalacion").isEmpty())
+                // Datos privados que no deben salir sin sesión
+                .andExpect(jsonPath("$.envio").doesNotExist())
+                .andExpect(jsonPath("$.total").doesNotExist());
+
+        jdbc.update("""
+                WITH i AS (INSERT INTO instalaciones (pedido_id, estado, fecha_agendada, franja_horaria)
+                    SELECT id, 'AGENDADA', DATE '2027-01-15', '8:00 a 12:00' FROM pedidos WHERE codigo = ? RETURNING id)
+                INSERT INTO instalacion_historial (instalacion_id, estado) SELECT id, 'AGENDADA' FROM i
+                """, codigo);
+        rastrear(codigo, "ana@prueba.test")
+                .andExpect(jsonPath("$.instalacion.fecha").value("2027-01-15"))
+                .andExpect(jsonPath("$.instalacion.historial", hasSize(1)));
+    }
+
+    @Test
+    void rastreoNoRevelaSiFallaElCodigoOElCorreo() throws Exception {
+        agregar(ana, normal, 1);
+        String codigo = codigo(crear(ana, direccion, 1000));
+        String mensaje = "No encontramos un pedido con ese código y correo";
+        rastrear(codigo, "otra@prueba.test").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value(mensaje));
+        rastrear("EI-2000-000001", "ana@prueba.test").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value(mensaje));
+        rastrear("", "").andExpect(status().isBadRequest());
+    }
+
+    private ResultActions rastrear(String codigo, String email) throws Exception {
+        return mockMvc.perform(json(post("/api/rastreo"),
+                "{\"codigo\":\"%s\",\"email\":\"%s\"}".formatted(codigo, email)));
+    }
+
     private void vencerTodos() {
         while (pedidos.vencerSiguiente()) {
             // hasta que no quede ninguno
