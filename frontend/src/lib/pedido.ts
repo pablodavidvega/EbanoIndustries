@@ -1,3 +1,5 @@
+import type { Pagina } from "@/lib/catalogo";
+
 // Tipos de los pedidos (reflejan los DTOs de PedidoDtos.java). Sirven en el servidor y en el navegador.
 
 export const ESTADOS_PEDIDO = {
@@ -69,4 +71,37 @@ export type Pedido = {
   items: { nombre: string; sku: string; precioUnitario: number; cantidad: number; subtotal: number }[];
   historial: Paso<EstadoPedido>[];
   instalacion: Instalacion | null;
+};
+
+// ---------------------------------------------------------------------
+// Panel de administración (PedidosAdminDtos.java)
+// ---------------------------------------------------------------------
+export type EstadoInstalacion = keyof typeof ESTADOS_INSTALACION;
+
+export type FilaPedido = PedidoResumen & { cliente: string; ciudad: string; instalacion: EstadoInstalacion | null };
+
+export type ListadoPedidos = { pagina: Pagina<FilaPedido>; conteos: Partial<Record<EstadoPedido, number>> };
+
+export type PedidoAdmin = {
+  pedido: Pedido;
+  cliente: { nombre: string; email: string; telefono: string | null; documento: string | null };
+  /** Datos internos: el cliente no los ve. */
+  tecnico: { nombre: string | null; telefono: string | null; notas: string | null } | null;
+  siguientes: EstadoPedido[];
+  siguientesInstalacion: EstadoInstalacion[];
+  sePuedeAgendar: boolean;
+  sePuedeSimularPago: boolean;
+};
+
+export type FilaInstalacion = {
+  codigo: string;
+  estado: EstadoInstalacion;
+  estadoPedido: EstadoPedido;
+  fecha: string | null;
+  franja: string | null;
+  tecnico: string | null;
+  cliente: string;
+  telefono: string;
+  direccion: string;
+  ciudad: string;
 };

@@ -15,7 +15,7 @@ export default function PageHeader({
   return (
     <header className="py-12 text-center md:py-16">
       <Breadcrumbs migas={migas} />
-      <h1 className="mt-5 font-serif text-5xl font-normal leading-tight md:text-6xl">{titulo}</h1>
+      <h1 className="mt-5 font-serif text-5xl font-normal leading-tight max-[359px]:text-4xl md:text-6xl">{titulo}</h1>
       {descripcion && <p className="mx-auto mt-4 max-w-xl text-gris">{descripcion}</p>}
     </header>
   );

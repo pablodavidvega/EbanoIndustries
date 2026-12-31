@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Suspense } from "react";
-import { exigirUsuario } from "@/lib/sesion";
+import { exigirAdmin } from "@/lib/sesion";
 import PageHeader from "@/components/catalog/PageHeader";
 
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
 
-// Secciones que se construyen en el paso 6 (ver EI.md, hoja de ruta)
-const secciones = [
+// Sin href: secciones que faltan del paso 6 (ver EI.md, hoja de ruta)
+const secciones: { nombre: string; descripcion: string; href?: string }[] = [
+  { nombre: "Pedidos", descripcion: "Consultar pedidos y cambiar su estado", href: "/admin/pedidos" },
+  { nombre: "Instalaciones", descripcion: "Agenda y técnico asignado", href: "/admin/instalaciones" },
   { nombre: "Productos", descripcion: "Crear y editar productos, y subir sus fotos" },
   { nombre: "Banners", descripcion: "Imágenes y textos del inicio" },
   { nombre: "Categorías", descripcion: "Organizar el menú de la tienda" },
   { nombre: "Ofertas", descripcion: "Precios especiales con fecha de inicio y fin" },
-  { nombre: "Pedidos", descripcion: "Consultar pedidos y cambiar su estado" },
-  { nombre: "Instalaciones", descripcion: "Agenda y técnico asignado" },
 ];
 
 export default function AdminPage() {
@@ -28,17 +28,18 @@ export default function AdminPage() {
 }
 
 async function Panel() {
-  const usuario = await exigirUsuario("/admin");
-  // Un cliente ve "no encontrado". La protección real está en la API (/api/admin/**)
-  if (usuario.rol !== "ADMIN") notFound();
+  await exigirAdmin("/admin");
 
   return (
     <ul className="grid gap-px border border-linea bg-linea sm:grid-cols-2 lg:grid-cols-3">
       {secciones.map((s) => (
-        <li key={s.nombre} className="bg-white p-8">
-          <h2 className="font-serif text-2xl">{s.nombre}</h2>
+        <li key={s.nombre} className="relative bg-white p-8 transition-colors has-[a:hover]:bg-niebla">
+          <h2 className="font-serif text-2xl">
+            {/* El enlace cubre toda la tarjeta */}
+            {s.href ? <Link href={s.href} className="after:absolute after:inset-0">{s.nombre}</Link> : s.nombre}
+          </h2>
           <p className="mt-2 text-sm text-gris">{s.descripcion}</p>
-          <p className="mt-4 text-xs uppercase tracking-[0.15em] text-acento">Próximamente</p>
+          {!s.href && <p className="mt-4 text-xs uppercase tracking-[0.15em] text-acento">Próximamente</p>}
         </li>
       ))}
     </ul>

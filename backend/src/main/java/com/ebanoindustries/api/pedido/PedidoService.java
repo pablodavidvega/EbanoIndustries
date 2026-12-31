@@ -54,7 +54,7 @@ public class PedidoService {
 
     /** "Envío e instalación incluidos". */
     private static final BigDecimal COSTO_ENVIO = BigDecimal.ZERO;
-    private static final ZoneId COLOMBIA = ZoneId.of("America/Bogota");
+    static final ZoneId COLOMBIA = ZoneId.of("America/Bogota");
 
     private record Fila(Long id, String nombre, String sku, BigDecimal precio, int stock, boolean visible) {
     }
@@ -174,7 +174,11 @@ public class PedidoService {
     /** 404 también si el pedido es de otra persona: no se revela que existe. */
     @Transactional(readOnly = true)
     public PedidoDto obtener(Long usuarioId, String codigo) {
-        Long id = buscarId(usuarioId, codigo);
+        return detalle(buscarId(usuarioId, codigo));
+    }
+
+    /** Sin revisar de quién es: quien llama debe haberlo comprobado. */
+    PedidoDto detalle(Long id) {
         List<PedidoItemDto> items = jdbc.sql("""
                 SELECT nombre_producto, sku, precio_unitario, cantidad, subtotal
                 FROM pedido_items WHERE pedido_id = :id ORDER BY id
@@ -256,7 +260,7 @@ public class PedidoService {
     }
 
     public PedidoDto cancelar(Long usuarioId, String codigo) {
-        if (!cancelarPendiente(buscarId(usuarioId, codigo), "Cancelado por el cliente", usuarioId)) {
+        if (!cancelar(buscarId(usuarioId, codigo), "PENDIENTE_PAGO", "Cancelado por el cliente", usuarioId)) {
             throw conflicto("Este pedido ya no se puede cancelar aquí. Escríbenos y te ayudamos");
         }
         return obtener(usuarioId, codigo);
@@ -274,7 +278,8 @@ public class PedidoService {
                 .param("ahora", Timestamp.from(clock.instant()))
                 .query(Long.class)
                 .optional();
-        return vencido.isPresent() && cancelarPendiente(vencido.get(), "Se venció el plazo para pagar", null);
+        return vencido.isPresent()
+                && cancelar(vencido.get(), "PENDIENTE_PAGO", "Se venció el plazo para pagar", null);
     }
 
     /** Bloquea los productos, valida que se puedan vender y descuenta el stock. */
@@ -310,20 +315,52 @@ public class PedidoService {
         }).toList();
     }
 
-    /** false si el pedido ya no está pendiente de pago (por ejemplo, se pagó en ese instante). */
-    private boolean cancelarPendiente(Long pedidoId, String nota, Long usuarioId) {
-        int cambiados = jdbc.sql("""
-                UPDATE pedidos SET estado = 'CANCELADO', actualizado_en = :ahora
-                WHERE id = :id AND estado = 'PENDIENTE_PAGO'
-                """)
-                .param("ahora", Timestamp.from(clock.instant()))
-                .param("id", pedidoId)
-                .update();
-        if (cambiados == 0) {
+    /**
+     * Confirma el pago y, si algún producto lo requiere, abre su instalación.
+     * false si el pedido ya no estaba pendiente. Solo debe llamarse con un pago verificado.
+     */
+    boolean marcarPagado(Long pedidoId, String nota) {
+        if (!cambiarEstado(pedidoId, "PENDIENTE_PAGO", "PAGADO", nota, null)) {
             return false;
         }
+        jdbc.sql("""
+                WITH nueva AS (
+                    INSERT INTO instalaciones (pedido_id)
+                    SELECT :id WHERE EXISTS (
+                        SELECT 1 FROM pedido_items i JOIN productos p ON p.id = i.producto_id
+                        WHERE i.pedido_id = :id AND p.requiere_instalacion)
+                    RETURNING id)
+                INSERT INTO instalacion_historial (instalacion_id, estado, creado_en)
+                SELECT id, 'PENDIENTE', :ahora FROM nueva
+                """)
+                .param("id", pedidoId)
+                .param("ahora", Timestamp.from(clock.instant()))
+                .update();
+        return true;
+    }
+
+    /** Pasa de un estado a otro y lo deja en el historial. false si ya no estaba en `desde`. */
+    boolean cambiarEstado(Long pedidoId, String desde, String hasta, String nota, Long usuarioId) {
+        int cambiados = jdbc.sql("""
+                UPDATE pedidos SET estado = :hasta, actualizado_en = :ahora WHERE id = :id AND estado = :desde
+                """)
+                .param("hasta", hasta)
+                .param("ahora", Timestamp.from(clock.instant()))
+                .param("id", pedidoId)
+                .param("desde", desde)
+                .update();
+        if (cambiados > 0) {
+            registrar(pedidoId, hasta, nota, usuarioId);
+        }
+        return cambiados > 0;
+    }
+
+    /** Cancela y devuelve el stock. false si el pedido ya no estaba en `desde` (por ejemplo, se pagó en ese instante). */
+    boolean cancelar(Long pedidoId, String desde, String nota, Long usuarioId) {
         // El historial va antes que el stock para respetar el orden de bloqueo: usuario y luego productos
-        registrar(pedidoId, "CANCELADO", nota, usuarioId);
+        if (!cambiarEstado(pedidoId, desde, "CANCELADO", nota, usuarioId)) {
+            return false;
+        }
         jdbc.sql("""
                 SELECT id FROM productos WHERE id IN (SELECT producto_id FROM pedido_items WHERE pedido_id = :id)
                 ORDER BY id FOR UPDATE

@@ -1,8 +1,8 @@
 // Sesión del usuario (solo servidor). Úsalo siempre dentro de <Suspense>: lee cookies.
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import type { Pedido, PedidoResumen } from "@/lib/pedido";
+import type { FilaInstalacion, ListadoPedidos, Pedido, PedidoAdmin, PedidoResumen } from "@/lib/pedido";
 import type { Direccion, Usuario } from "@/lib/usuario";
 
 const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -44,4 +44,31 @@ export async function getPedidos(): Promise<PedidoResumen[]> {
 /** null si no existe o es de otra persona. */
 export function getPedido(codigo: string): Promise<Pedido | null> {
   return getConSesion<Pedido>(`/api/pedidos/${encodeURIComponent(codigo)}`);
+}
+
+// ---------------------------------------------------------------------
+// Panel de administración. La protección real está en la API (/api/admin/**).
+// ---------------------------------------------------------------------
+
+/** Usuario administrador. Sin sesión lleva a /ingresar; un cliente ve "no encontrado". */
+export async function exigirAdmin(ruta: string): Promise<Usuario> {
+  const usuario = await exigirUsuario(ruta);
+  if (usuario.rol !== "ADMIN") notFound();
+  return usuario;
+}
+
+export async function getPedidosAdmin(filtro: { estado?: string; q?: string; pagina: number }): Promise<ListadoPedidos> {
+  const params = new URLSearchParams({ page: String(filtro.pagina - 1) });
+  if (filtro.estado) params.set("estado", filtro.estado);
+  if (filtro.q) params.set("q", filtro.q);
+  const listado = await getConSesion<ListadoPedidos>(`/api/admin/pedidos?${params}`);
+  return listado ?? { pagina: { items: [], page: 0, size: 0, total: 0, totalPages: 0 }, conteos: {} };
+}
+
+export function getPedidoAdmin(codigo: string): Promise<PedidoAdmin | null> {
+  return getConSesion<PedidoAdmin>(`/api/admin/pedidos/${encodeURIComponent(codigo)}`);
+}
+
+export async function getInstalaciones(): Promise<FilaInstalacion[]> {
+  return (await getConSesion<FilaInstalacion[]>("/api/admin/instalaciones")) ?? [];
 }

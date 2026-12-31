@@ -62,14 +62,16 @@ EbanoIndustries/
 │   └── src/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
 │       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /cuenta/pedidos/[codigo],
-│       │                     /admin, /carrito, /checkout, /rastreo,
+│       │                     /admin, /admin/pedidos/[codigo], /admin/instalaciones,
+│       │                     /carrito, /checkout, /rastreo,
 │       │                     not-found, error
 │       ├── components/
 │       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
 │       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito, useLineasCarrito
-│       │   ├── pedido/       Checkout, CancelarPedido, Seguimiento, RastreoForm
+│       │   ├── pedido/       Checkout, CancelarPedido, Seguimiento, DetallePedido, RastreoForm
+│       │   ├── admin/        AccionesPedido, InstalacionAdmin, useAccion
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -89,7 +91,8 @@ EbanoIndustries/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
 │       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
 │       │   ├── carrito/      CarritoService, CarritoController (tabla carrito_items)
-│       │   ├── pedido/       PedidoService, PedidoController, RastreoController, PedidosVencidos (tarea cada minuto)
+│       │   ├── pedido/       PedidoService, PedidoController, RastreoController, PedidosVencidos (tarea cada minuto),
+│       │   │                 PedidosAdminService y PedidosAdminController (panel), PagoSimuladoController (solo dev)
 │       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
 │       │   ├── config/       ClockConfig, ErroresValidacion
 │       │   └── health/       HealthController
@@ -154,7 +157,14 @@ npm run dev
 | GET | `/api/pedidos/{codigo}` | Detalle con productos, entrega e historial 🔒 |
 | POST | `/api/pedidos/{codigo}/cancelar` | Cancela un pedido sin pagar y devuelve el stock 🔒 |
 | POST | `/api/rastreo` | Estado de un pedido con su código y el correo de la compra (sin sesión) |
-| — | `/api/admin/**` | Reservado para el rol ADMIN (paso 6) 🔑 |
+| GET | `/api/admin/pedidos` | Lista con `estado`, `q` y `page`, más el conteo por estado 🔑 |
+| GET | `/api/admin/pedidos/{codigo}` | Detalle con cliente, técnico y cambios permitidos 🔑 |
+| POST | `/api/admin/pedidos/{codigo}/estado` | Cambia el estado del pedido, con nota 🔑 |
+| PUT | `/api/admin/pedidos/{codigo}/instalacion` | Agenda la instalación o cambia fecha, franja o técnico 🔑 |
+| POST | `/api/admin/pedidos/{codigo}/instalacion/estado` | Avanza la instalación 🔑 |
+| GET | `/api/admin/instalaciones` | Instalaciones por agendar y próximas 🔑 |
+| POST | `/api/admin/pedidos/{codigo}/simular-pago` | **Solo perfil `dev`**: marca el pedido como pagado 🔑 |
+| — | `/api/admin/**` | Todo lo demás está reservado para el rol ADMIN 🔑 |
 
 🔒 requiere sesión · 🔑 requiere rol ADMIN
 
@@ -257,6 +267,13 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 - Es `POST` para que el correo no quede en la URL.
 - Las notas del historial **las ve el cliente**: no escribir en ellas comentarios internos.
 - `Seguimiento` es el mismo componente en `/rastreo` y en `/cuenta/pedidos/[codigo]`.
+
+### Panel de pedidos
+- **Pedido:** `PAGADO → EN_PREPARACION → DESPACHADO → ENTREGADO`. Se puede cancelar hasta `EN_PREPARACION`, con motivo obligatorio; el stock vuelve, pero **la devolución del dinero se hace aparte en Wompi**.
+- **Nadie marca un pedido como pagado a mano.** Lo hará el webhook de Wompi llamando a `PedidoService.marcarPagado`. Para probar sin Wompi, el panel muestra "Simular pago", que solo existe en el perfil `dev`.
+- **Instalación:** se abre sola al pagarse un pedido con productos que la requieren. `PENDIENTE → AGENDADA → EN_CAMINO → INSTALADA`. Si la visita falla, "Cambiar agenda" la devuelve a `AGENDADA`.
+- El cliente ve los estados, la fecha, la franja y las notas del estado. **No ve** el técnico ni las notas internas.
+- La API dice qué cambios son posibles (`siguientes`) y el panel solo muestra esos botones. Las reglas están en `PedidosAdminService`.
 
 ### Llaves locales
 Copiar `backend/secretos.properties.example` como `backend/secretos.properties` y poner ahí las llaves de pruebas. Está en `.gitignore` y solo lo lee el perfil `dev`.
@@ -457,7 +474,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
 | 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito y checkout hechos (partes 1 a 3 de 4) |
-| 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | 🟡 Rastreo hecho; los estados se cambiarán desde el panel |
+| 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | 🟡 Hechos el rastreo y el panel de pedidos e instalaciones |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
 ---
@@ -503,6 +520,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
   - Backend: `/api/pedidos`, reserva de stock, vencimiento automático y migración `V4__pedidos_vencimiento.sql`. 10 pruebas nuevas; 47 en total, todas pasan. Una simula a cinco clientes comprando la última unidad a la vez.
   - Frontend: `/checkout`, `/cuenta/pedidos` y `/cuenta/pedidos/[codigo]`, con cancelación.
 - **Paso 6, rastreo:** `/api/rastreo` y página `/rastreo`, con línea de tiempo del pedido y de la instalación. 2 pruebas nuevas; 49 en total, todas pasan.
+- **Paso 6, panel de pedidos:** `/admin/pedidos` (búsqueda, filtros y detalle), cambio de estado, cancelación, agenda de instalaciones en `/admin/instalaciones` y pago simulado para desarrollo. 5 pruebas nuevas; 54 en total, todas pasan.
 - **Responsive** queda como requisito de cada pantalla (sección 7). Corregido: la barra de orden de los listados se salía a 320 px.
 
 ### Pendientes conocidos
@@ -524,7 +542,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 
 _Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Del paso 6 ya está el rastreo; mientras llegan las llaves se puede avanzar con el panel de administración. Todo está subido en `dev`.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Del paso 6 ya están el rastreo y el panel de pedidos; siguen productos y fotos. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -551,7 +569,7 @@ Las tablas ya existen desde la migración V1.
 - Se revisa el stock al crear el pedido, y se descuenta sin vender dos veces la última unidad.
 - El pedido pasa a `PAGADO` solo con el webhook de Wompi verificado.
 - Un pago puede aprobarse cuando el pedido ya venció (PSE tarda). Antes de vencer un pedido hay que revisar si tiene un pago en curso, y definir qué hacer si llega tarde.
-- Al pagarse un pedido con productos que requieren instalación, crear su fila en `instalaciones`.
+- El webhook debe usar `PedidoService.marcarPagado`: cambia el estado y abre la instalación si hace falta.
 - Wompi no puede llamar a `localhost`: para probar el webhook en local hace falta un túnel (URL pública temporal).
 
 ### Decisiones tomadas (2026-12-31)
