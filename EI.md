@@ -61,13 +61,15 @@ EbanoIndustries/
 ├── frontend/                 Next.js
 │   └── src/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
-│       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /admin, /carrito,
+│       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /cuenta/pedidos/[codigo],
+│       │                     /admin, /carrito, /checkout,
 │       │                     not-found, error
 │       ├── components/
 │       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
-│       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito
+│       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito, useLineasCarrito
+│       │   ├── pedido/       Checkout, CancelarPedido
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -75,6 +77,7 @@ EbanoIndustries/
 │           ├── api.ts        cliente de la API con caché (solo servidor)
 │           ├── catalogo.ts   tipos y utilidades compartidas (servidor y navegador)
 │           ├── sesion.ts     usuario con sesión (solo servidor)
+│           ├── pedido.ts     tipos y estados de los pedidos
 │           ├── usuario.ts    tipos de la cuenta, departamentos, leerVolver
 │           ├── carrito.ts    carrito en localStorage y sincronización con la cuenta (navegador)
 │           ├── enviar.ts     llamadas a la API (navegador)
@@ -86,13 +89,14 @@ EbanoIndustries/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
 │       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
 │       │   ├── carrito/      CarritoService, CarritoController (tabla carrito_items)
+│       │   ├── pedido/       PedidoService, PedidoController, PedidosVencidos (tarea cada minuto)
 │       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
 │       │   ├── config/       ClockConfig, ErroresValidacion
 │       │   └── health/       HealthController
 │       └── resources/
 │           ├── application.yml       configuración base
 │           ├── application-dev.yml   perfil dev (agrega los datos de demo)
-│           ├── db/migration/         migraciones Flyway (V1 esquema, V2 búsqueda, V3 habeas data)
+│           ├── db/migration/         migraciones Flyway (V1 esquema, V2 búsqueda, V3 habeas data, V4 vencimiento de pedidos)
 │           └── db/dev-data/          R__datos_demo.sql (solo perfil dev)
 ├── docker-compose.yml        PostgreSQL local
 ├── .env.example              variables de la base local
@@ -146,6 +150,9 @@ npm run dev
 | GET | `/api/carrito` | Carrito de la cuenta: `[{id, cantidad}]` 🔒 |
 | POST | `/api/carrito/unir` | Une el carrito del navegador con el de la cuenta 🔒 |
 | PUT / DELETE | `/api/carrito/{productoId}` | Fija la cantidad (agrega si no estaba) o quita el producto 🔒 |
+| GET / POST | `/api/pedidos` | Lista los pedidos propios o crea uno con el carrito de la cuenta 🔒 |
+| GET | `/api/pedidos/{codigo}` | Detalle con productos, entrega e historial 🔒 |
+| POST | `/api/pedidos/{codigo}/cancelar` | Cancela un pedido sin pagar y devuelve el stock 🔒 |
 | — | `/api/admin/**` | Reservado para el rol ADMIN (paso 6) 🔑 |
 
 🔒 requiere sesión · 🔑 requiere rol ADMIN
@@ -176,6 +183,7 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 | `JWT_SECRET` | (ninguno; en `dev` hay una de prueba) | Clave para firmar las sesiones. **Obligatoria en producción**, mínimo 32 caracteres. Si se cambia, todos deben volver a ingresar |
 | `COOKIE_SECURE` | `true` (`false` en `dev`) | La cookie de sesión solo viaja por HTTPS |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | (ninguno; en `dev` hay uno de prueba) | Primer administrador. Se crea al arrancar si ese correo no existe |
+| `PEDIDOS_PLAZO_PAGO` | `1h` | Tiempo para pagar antes de que el pedido se cancele |
 | `SPRING_PROFILES_ACTIVE` | (ninguno) | **Nunca** usar `dev` en producción: cargaría los datos de demo |
 
 ### Variables de entorno del frontend
@@ -226,6 +234,21 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 - **Si la sesión vence** con la página abierta, sigue como carrito de visitante y se une al volver a ingresar.
 - **Si un cambio no se guarda**, se avisa y se muestra lo que hay en la cuenta.
 - Los cambios de otro dispositivo se ven al cargar una página o abrir `/carrito`.
+
+### Pedidos
+1. `/checkout` exige sesión. El cliente elige o agrega una dirección, escribe quién recibe y confirma.
+2. La API toma los productos **del carrito de la cuenta** y los precios **del catálogo**. El navegador solo envía el total que vio: si no coincide, no se crea el pedido y se pide revisar.
+3. En una sola transacción se crea el pedido, se descuenta el stock y se vacía el carrito.
+4. El pedido queda `PENDIENTE_PAGO` durante 1 hora. Si el cliente lo cancela o se vence, pasa a `CANCELADO` y el stock vuelve.
+
+| Decisión | Por qué |
+|---|---|
+| Comprar exige cuenta | La tabla `pedidos` necesita un usuario |
+| El envío cuesta $0 | El sitio anuncia "Envío e instalación incluidos". Se cambia en `COSTO_ENVIO` (`PedidoService`) y en el resumen del checkout |
+| Máximo 3 pedidos sin pagar por cuenta | Nadie puede reservar todo el inventario sin pagar |
+| Las filas se bloquean siempre en el mismo orden: usuario y luego productos por id | Dos clientes no compran la misma última unidad, y dos compras no se bloquean entre sí |
+
+> El consecutivo del código puede tener saltos (por ejemplo, si una compra falla a mitad de camino o al correr las pruebas). Es normal.
 
 ### Caché del catálogo en el frontend
 - Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
@@ -304,7 +327,7 @@ banners, suscriptores_newsletter (independientes)
 | `ofertas` | Ofertas del mes | Precio especial con `fecha_inicio` y `fecha_fin` |
 | `banners` | Carrusel del inicio | Imagen de escritorio y de móvil, administrable |
 | `carrito_items` | Carrito del usuario con sesión | El invitado lo guarda en el navegador y se une al iniciar sesión |
-| `pedidos` | Orden de compra | `codigo` público para rastreo (ej. `EI-2027-000123`); copia de la dirección de envío |
+| `pedidos` | Orden de compra | `vence_en` es el límite para pagar; `codigo` público para rastreo (ej. `EI-2027-000123`); copia de la dirección de envío |
 | `pedido_items` | Líneas del pedido | Copia el nombre, SKU y precio para que el histórico no cambie |
 | `pedido_historial` | Línea de tiempo del rastreo | Un registro por cada cambio de estado |
 | `pagos` | Transacciones con Wompi | `referencia` propia, `transaccion_id` de Wompi, `respuesta` JSONB para auditoría |
@@ -422,7 +445,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
-| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito hecho (partes 1 y 2 de 4) |
+| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito y checkout hechos (partes 1 a 3 de 4) |
 | 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | Pendiente |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
@@ -465,6 +488,9 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 - **Paso 5, parte 2, carrito con sesión:**
   - Backend: `/api/carrito` (ver, unir, cambiar y quitar). 7 pruebas nuevas; 37 en total, todas pasan.
   - Frontend: el carrito se une al ingresar y se sincroniza con la cuenta.
+- **Paso 5, parte 3, checkout y pedidos:**
+  - Backend: `/api/pedidos`, reserva de stock, vencimiento automático y migración `V4__pedidos_vencimiento.sql`. 10 pruebas nuevas; 47 en total, todas pasan. Una simula a cinco clientes comprando la última unidad a la vez.
+  - Frontend: `/checkout`, `/cuenta/pedidos` y `/cuenta/pedidos/[codigo]`, con cancelación.
 - **Responsive** queda como requisito de cada pantalla (sección 7). Corregido: la barra de orden de los listados se salía a 320 px.
 
 ### Pendientes conocidos
@@ -476,7 +502,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
 - **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
 - Reemplazar en `frontend/src/lib/site.ts` los enlaces de redes sociales (marcados con TODO).
-- El botón "Pagar" del carrito está deshabilitado hasta el checkout (paso 5, parte 3).
+- El botón "Pagar" del pedido está deshabilitado hasta conectar Wompi (paso 5, parte 4).
 - Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
 
@@ -486,7 +512,7 @@ Es un requisito de **cada** pantalla, incluido el panel de administración. Se d
 
 _Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 y 2 (carrito); sigue la parte 3, el checkout. Todo está subido en `dev`.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 a 3 (carrito, checkout y pedidos); sigue la parte 4, el pago con Wompi, que necesita las llaves de pruebas. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -502,7 +528,7 @@ En este orden, y cada parte se puede probar sola:
 |---|---|---|
 | 1 ✅ | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
 | 2 ✅ | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
-| 3 | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
+| 3 ✅ | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
 | 4 | Pago | Wompi en modo de pruebas (sandbox) con PSE, webhook con firma verificada y página `/checkout/resultado` |
 
 Las tablas ya existen desde la migración V1.
@@ -512,15 +538,14 @@ Las tablas ya existen desde la migración V1.
 - El servidor calcula precios, ofertas y total. Nunca se confía en los valores que envía el navegador.
 - Se revisa el stock al crear el pedido, y se descuenta sin vender dos veces la última unidad.
 - El pedido pasa a `PAGADO` solo con el webhook de Wompi verificado.
+- Un pago puede aprobarse cuando el pedido ya venció (PSE tarda). Antes de vencer un pedido hay que revisar si tiene un pago en curso, y definir qué hacer si llega tarde.
+- Al pagarse un pedido con productos que requieren instalación, crear su fila en `instalaciones`.
 - Wompi no puede llamar a `localhost`: para probar el webhook en local hace falta un túnel (URL pública temporal).
 
-### Decisiones pendientes
-
-| Decisión | Recomendación |
-|---|---|
-| ¿Se puede comprar sin cuenta? | No por ahora: la tabla `pedidos` exige un usuario. El visitante arma el carrito e ingresa al pagar |
-| ¿Cuánto cuesta el envío? | Confirmar. El sitio anuncia "Envío e instalación incluidos", así que se tomaría como $0 |
-| ¿Cuándo se descuenta el stock? | Al crear el pedido, y se devuelve si el pago falla o vence |
+### Decisiones tomadas (2026-12-31)
+- Para comprar hay que tener cuenta.
+- El envío cuesta $0.
+- El stock se descuenta al crear el pedido y se devuelve si no se paga en 1 hora.
 
 ### Lo que debe conseguir David
 - [ ] Cuenta de comercio en Wompi, con sus llaves de **pruebas** (para la parte 4)

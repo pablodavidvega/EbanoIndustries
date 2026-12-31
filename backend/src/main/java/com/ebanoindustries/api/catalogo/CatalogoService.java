@@ -1,5 +1,6 @@
 package com.ebanoindustries.api.catalogo;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -135,6 +136,12 @@ public class CatalogoService {
                 new MedidasDto(p.getAnchoCm(), p.getAltoCm(), p.getProfundidadCm(), p.getPesoKg()),
                 p.isRequiereInstalacion(),
                 galeria);
+    }
+
+    /** Precio de oferta vigente por producto; los que no están en oferta no aparecen. */
+    public Map<Long, BigDecimal> preciosDeOferta(List<Long> productoIds, Instant ahora) {
+        return ofertasVigentes(productoIds, ahora).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getPrecioOferta()));
     }
 
     /** Si un producto tiene varias ofertas vigentes, se aplica la de menor precio. */

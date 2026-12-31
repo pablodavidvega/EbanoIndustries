@@ -76,8 +76,13 @@ public class CarritoService {
         return listar(usuarioId);
     }
 
+    /** Al crear el pedido. */
+    public void vaciar(Long usuarioId) {
+        jdbc.sql("DELETE FROM carrito_items WHERE usuario_id = :usuario").param("usuario", usuarioId).update();
+    }
+
     /** Pone en fila los cambios simultáneos del mismo usuario (dos pestañas, celular y computador). */
-    private void bloquear(Long usuarioId) {
+    public void bloquear(Long usuarioId) {
         jdbc.sql("SELECT id FROM usuarios WHERE id = :usuario FOR UPDATE")
                 .param("usuario", usuarioId)
                 .query(Long.class)

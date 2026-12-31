@@ -19,6 +19,19 @@ export function formatFecha(iso: string) {
   return fecha.format(new Date(iso));
 }
 
+const fechaHora = new Intl.DateTimeFormat("es-CO", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "America/Bogota",
+});
+
+export function formatFechaHora(iso: string) {
+  return fechaHora.format(new Date(iso));
+}
+
 /** "220 × 85 × 95 cm" con los valores disponibles. */
 export function formatMedidas(ancho: number | null, alto: number | null, profundidad: number | null) {
   const partes = [ancho, alto, profundidad].filter((v): v is number => v != null).map((v) => Number(v).toString());

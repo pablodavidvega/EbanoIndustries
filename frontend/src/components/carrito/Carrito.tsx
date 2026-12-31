@@ -1,62 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import {
-  cambiarCantidad,
-  contarUnidades,
-  MAX_PRODUCTOS,
-  quitarDelCarrito,
-  refrescarCarrito,
-  useAvisoCarrito,
-  useCarrito,
-} from "@/lib/carrito";
-import type { Pagina, ProductoResumen } from "@/lib/catalogo";
-import { enviar } from "@/lib/enviar";
+import { cambiarCantidad, quitarDelCarrito, useAvisoCarrito } from "@/lib/carrito";
+import type { ProductoResumen } from "@/lib/catalogo";
 import { formatCOP } from "@/lib/format";
+import { precioFinal, useLineasCarrito } from "@/components/carrito/useLineasCarrito";
 import Cantidad from "@/components/carrito/Cantidad";
 import ProductImage from "@/components/product/ProductImage";
 import { Aviso } from "@/components/ui/Campo";
 
-/** Respuesta de la API y los ids que se pidieron: así se sabe cuáles ya no existen. */
-type Consulta = { pedidos: Set<number>; productos: Map<number, ProductoResumen> };
-
-const precioFinal = (p: ProductoResumen) => p.precioOferta ?? p.precio;
-
 /** Contenido de /carrito. Los precios y el stock se leen de la API cada vez que se abre. */
 export default function Carrito() {
-  const carrito = useCarrito();
+  const carrito = useLineasCarrito();
   const aviso = useAvisoCarrito();
-  const [consulta, setConsulta] = useState<Consulta>();
-  const [error, setError] = useState<string>();
-  const [intento, setIntento] = useState(0);
-  const ids = carrito?.map((item) => item.id).sort((a, b) => a - b).join(",") ?? "";
 
-  useEffect(refrescarCarrito, []);
+  if (carrito.estado === "cargando") return <CarritoCargando />;
 
-  useEffect(() => {
-    if (!ids) return;
-    let vigente = true;
-    enviar<Pagina<ProductoResumen>>("GET", `/api/productos?ids=${ids}&size=${MAX_PRODUCTOS}`).then((res) => {
-      if (!vigente) return;
-      if (res.ok) {
-        setConsulta({
-          pedidos: new Set(ids.split(",").map(Number)),
-          productos: new Map(res.datos.items.map((p) => [p.id, p])),
-        });
-        setError(undefined);
-      } else {
-        setError(res.mensaje);
-      }
-    });
-    return () => {
-      vigente = false;
-    };
-  }, [ids, intento]);
-
-  if (carrito === null) return <CarritoCargando />;
-
-  if (carrito.length === 0) {
+  if (carrito.estado === "vacio") {
     return (
       <div className="border-t border-linea py-24 text-center">
         <p className="font-serif text-3xl">Tu carrito está vacío</p>
@@ -66,26 +26,16 @@ export default function Carrito() {
     );
   }
 
-  if (error) {
+  if (carrito.estado === "error") {
     return (
       <div className="mx-auto max-w-xl space-y-6 text-center">
-        <Aviso tipo="error">{error}</Aviso>
-        <button type="button" className="boton boton-linea" onClick={() => setIntento((n) => n + 1)}>Reintentar</button>
+        <Aviso tipo="error">{carrito.mensaje}</Aviso>
+        <button type="button" className="boton boton-linea" onClick={carrito.reintentar}>Reintentar</button>
       </div>
     );
   }
 
-  // Falta la respuesta de algún producto (primera carga o agregado desde otra pestaña)
-  if (!consulta || carrito.some((item) => !consulta.pedidos.has(item.id))) return <CarritoCargando />;
-
-  const lineas = carrito.flatMap((item) => {
-    const producto = consulta.productos.get(item.id);
-    return producto ? [{ producto, cantidad: item.cantidad }] : [];
-  });
-  const retirados = carrito.filter((item) => !consulta.productos.has(item.id)).map((item) => item.id);
-  const comprables = lineas.filter((l) => l.producto.stock > 0);
-  const subtotal = comprables.reduce((total, l) => total + precioFinal(l.producto) * l.cantidad, 0);
-  const unidades = contarUnidades(comprables.map((l) => ({ id: l.producto.id, cantidad: l.cantidad })));
+  const { lineas, retirados, unidades, subtotal, comprable } = carrito;
 
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_22rem] lg:gap-16">
@@ -120,10 +70,17 @@ export default function Carrito() {
           <dt className="text-sm text-gris">Subtotal ({unidades} {unidades === 1 ? "producto" : "productos"})</dt>
           <dd className="text-xl" aria-live="polite">{formatCOP(subtotal)}</dd>
         </dl>
-        {/* El checkout es la parte 3 del paso 5 */}
-        <button type="button" disabled className="boton boton-oscuro mt-7 w-full cursor-not-allowed opacity-50">
-          Pagar (muy pronto)
-        </button>
+        <p className="mt-3 text-sm text-gris">Envío e instalación incluidos.</p>
+        {comprable ? (
+          <Link href="/checkout" className="boton boton-oscuro mt-7 w-full px-4">Continuar compra</Link>
+        ) : (
+          <>
+            <button type="button" disabled className="boton boton-oscuro mt-7 w-full cursor-not-allowed px-4 opacity-50">
+              Continuar compra
+            </button>
+            <p className="mt-3 text-sm text-red-700">Ajusta o elimina los productos marcados para continuar.</p>
+          </>
+        )}
         <p className="mt-5 text-center text-sm">
           <Link href="/" className="subrayado">Seguir comprando</Link>
         </p>
@@ -156,7 +113,7 @@ function Linea({ producto, cantidad }: { producto: ProductoResumen; cantidad: nu
         </p>
 
         {agotado ? (
-          <p className="mt-2 text-sm text-red-700">Agotado: no se suma al total.</p>
+          <p className="mt-2 text-sm text-red-700">Agotado. Elimínalo para continuar.</p>
         ) : (
           cantidad > stock && (
             <p className="mt-2 text-sm text-red-700">

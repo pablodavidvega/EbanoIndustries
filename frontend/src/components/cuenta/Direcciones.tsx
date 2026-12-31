@@ -68,14 +68,16 @@ export default function Direcciones({ direcciones }: { direcciones: Direccion[] 
   );
 }
 
-function DireccionForm({
+/** Agregar (direccion = null) o editar una dirección. También se usa en el checkout. */
+export function DireccionForm({
   direccion,
   onCancelar,
   onGuardado,
 }: {
   direccion: Direccion | null;
-  onCancelar: () => void;
-  onGuardado: () => void;
+  /** Sin onCancelar no se muestra el botón. */
+  onCancelar?: () => void;
+  onGuardado: (guardada: Direccion) => void;
 }) {
   const [enviando, setEnviando] = useState(false);
   const [mensaje, setMensaje] = useState<string>();
@@ -87,9 +89,9 @@ function DireccionForm({
     const datos = { ...Object.fromEntries(form), principal: form.get("principal") === "on" };
     setEnviando(true);
     const res = direccion
-      ? await enviar("PUT", `/api/cuenta/direcciones/${direccion.id}`, datos)
-      : await enviar("POST", "/api/cuenta/direcciones", datos);
-    if (res.ok) return onGuardado();
+      ? await enviar<Direccion>("PUT", `/api/cuenta/direcciones/${direccion.id}`, datos)
+      : await enviar<Direccion>("POST", "/api/cuenta/direcciones", datos);
+    if (res.ok) return onGuardado(res.datos);
     setMensaje(res.mensaje);
     setErrores(res.errores);
     setEnviando(false);
@@ -120,7 +122,7 @@ function DireccionForm({
         <button type="submit" disabled={enviando} className="boton boton-oscuro disabled:opacity-60">
           {enviando ? "Guardando…" : "Guardar"}
         </button>
-        <button type="button" className="boton boton-linea" onClick={onCancelar}>Cancelar</button>
+        {onCancelar && <button type="button" className="boton boton-linea" onClick={onCancelar}>Cancelar</button>}
       </div>
     </form>
   );

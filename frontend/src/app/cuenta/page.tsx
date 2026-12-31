@@ -30,7 +30,8 @@ async function Contenido() {
         <p className="text-gris">
           Sesión iniciada como <span className="text-tinta">{usuario.email}</span>
         </p>
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Link href="/cuenta/pedidos" className="subrayado">Mis pedidos</Link>
           {usuario.rol === "ADMIN" && <Link href="/admin" className="subrayado">Panel de administración</Link>}
           <CerrarSesion />
         </div>

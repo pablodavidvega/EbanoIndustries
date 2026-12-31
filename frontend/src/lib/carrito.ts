@@ -154,6 +154,11 @@ export async function iniciarCarrito(usuarioId: number | null) {
   identificar();
 }
 
+/** Espera a que la cuenta tenga todos los cambios hechos en el carrito. */
+export async function carritoGuardado() {
+  await cola;
+}
+
 /** Trae los cambios hechos en otros dispositivos. Para el visitante no hace nada. */
 export function refrescarCarrito() {
   encolar(verCuenta);

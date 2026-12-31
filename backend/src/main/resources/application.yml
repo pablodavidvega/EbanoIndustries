@@ -36,6 +36,9 @@ app:
     session-duration: 7d
     # true = la cookie solo viaja por HTTPS
     cookie-secure: ${COOKIE_SECURE:true}
+  pedidos:
+    # Tiempo para pagar. Al cumplirse, el pedido se cancela y el stock vuelve al catálogo.
+    plazo-pago: ${PEDIDOS_PLAZO_PAGO:1h}
   admin:
     # Primer administrador: se crea al arrancar si el correo no existe. Vacío = no se crea.
     email: ${ADMIN_EMAIL:}
