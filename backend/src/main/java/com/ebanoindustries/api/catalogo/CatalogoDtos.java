@@ -33,7 +33,8 @@ public final class CatalogoDtos {
             BigDecimal precioOferta,
             ImagenDto imagen,
             boolean requiereInstalacion,
-            boolean disponible) {
+            boolean disponible,
+            int stock) {
     }
 
     public record MedidasDto(BigDecimal anchoCm, BigDecimal altoCm, BigDecimal profundidadCm, BigDecimal pesoKg) {

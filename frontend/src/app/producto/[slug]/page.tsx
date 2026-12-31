@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getProducto, getProductos, type ProductoDetalle } from "@/lib/api";
 import { formatCOP, formatFecha, formatMedidas, porcentajeDescuento } from "@/lib/format";
 import { whatsappLink } from "@/lib/site";
+import AgregarAlCarrito from "@/components/carrito/AgregarAlCarrito";
 import { Breadcrumbs } from "@/components/catalog/PageHeader";
 import ProductGallery from "@/components/product/ProductGallery";
 import ProductCard from "@/components/product/ProductCard";
@@ -93,10 +94,7 @@ function Ficha({ producto }: { producto: ProductoDetalle }) {
       {producto.descripcion && <p className="mt-8 leading-relaxed text-tinta/85">{producto.descripcion}</p>}
 
       <div className="mt-10 flex flex-col gap-3">
-        {/* El carrito se activa en el paso 5 */}
-        <button type="button" disabled className="boton boton-oscuro w-full cursor-not-allowed opacity-50" title="Muy pronto">
-          Agregar al carrito
-        </button>
+        <AgregarAlCarrito key={producto.id} id={producto.id} nombre={producto.nombre} stock={producto.stock} />
         <a
           href={whatsappLink(`Hola, me interesa el producto "${producto.nombre}" (ref. ${producto.sku}).`)}
           target="_blank"

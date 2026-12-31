@@ -26,6 +26,7 @@ export type ProductoResumen = {
   imagen: Imagen | null;
   requiereInstalacion: boolean;
   disponible: boolean;
+  stock: number;
 };
 
 export type ProductoDetalle = {

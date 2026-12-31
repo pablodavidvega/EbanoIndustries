@@ -59,12 +59,13 @@ EbanoIndustries/
 ├── frontend/                 Next.js
 │   └── src/
 │       ├── app/              rutas (App Router): /, /categoria/[slug], /producto/[slug],
-│       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /admin,
+│       │                     /buscar, /ofertas, /ingresar, /registro, /cuenta, /admin, /carrito,
 │       │                     not-found, error
 │       ├── components/
-│       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, Footer, NewsletterForm, WhatsAppButton
+│       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
+│       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -73,7 +74,8 @@ EbanoIndustries/
 │           ├── catalogo.ts   tipos y utilidades compartidas (servidor y navegador)
 │           ├── sesion.ts     usuario con sesión (solo servidor)
 │           ├── usuario.ts    tipos de la cuenta, departamentos, leerVolver
-│           ├── enviar.ts     envío de formularios a la API (navegador)
+│           ├── carrito.ts    carrito del visitante en localStorage (navegador)
+│           ├── enviar.ts     llamadas a la API (navegador)
 │           ├── site.ts       configuración del sitio (contacto, redes, enlaces)
 │           └── format.ts     precios COP, fechas, medidas
 ├── backend/                  Spring Boot
@@ -149,6 +151,7 @@ Parámetros de `/api/productos` (todos opcionales y combinables):
 | `categoria` | `salas` | Slug de la categoría (incluye sus subcategorías) |
 | `q` | `mesa teca` | Búsqueda por palabras en nombre, descripción, material y categoría. Ignora tildes y mayúsculas |
 | `ofertas` | `true` | Solo productos con oferta vigente |
+| `ids` | `1,2,3` | Solo esos productos. Los que no existen o están inactivos se omiten. Lo usa el carrito |
 | `orden` | `precio-asc` | `relevancia` (por defecto), `nuevos`, `precio-asc`, `precio-desc`, `nombre` |
 | `page` / `size` | `0` / `12` | Página (desde 0) y tamaño (máximo 48) |
 
@@ -202,6 +205,13 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 **Administrador de prueba (solo en local):** el correo y la contraseña están en `backend/src/main/resources/application-dev.yml`. En producción se definen con `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
 
 **Proteger una página nueva:** dentro de `<Suspense>`, llamar `await exigirUsuario("/ruta")` (de `lib/sesion.ts`). Si no hay sesión, lleva a `/ingresar` y después regresa a esa página.
+
+### Carrito del visitante
+- Se guarda en `localStorage` (clave `ebano_carrito`) y **solo contiene id y cantidad**. El nombre, el precio y el stock se piden a la API cada vez que se abre `/carrito`, sin caché.
+- Máximo 48 productos distintos, igual al tamaño máximo de página de la API.
+- No deja agregar más unidades que el stock. Si el stock baja después, el carrito avisa y pide reducir la cantidad. Los agotados no suman al subtotal y los retirados del catálogo se pueden quitar.
+- Los cambios se ven en las demás pestañas abiertas.
+- El subtotal es informativo: al crear el pedido, el servidor vuelve a calcular todo.
 
 ### Caché del catálogo en el frontend
 - Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
@@ -367,6 +377,7 @@ Tokens en `frontend/src/app/globals.css`.
 - **Footer**: bloque de newsletter, marca y redes, categorías, información y línea de atención.
 - **WhatsApp**: botón flotante abajo a la derecha.
 - **Ícono de cuenta**: con sesión iniciada muestra un punto en el color de acento.
+- **Carrito**: lista de productos con selector de cantidad y resumen fijo a un lado. El ícono del header muestra el total de unidades, y no muestra número si está vacío.
 - **Campo** y **Aviso** (`components/ui`): entrada de formulario con su error debajo, y mensaje general junto al botón de enviar.
 
 ---
@@ -379,7 +390,7 @@ Tokens en `frontend/src/app/globals.css`.
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
-| 5 | Carrito y checkout con Wompi (PSE) en sandbox | Pendiente |
+| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito del visitante hecho (parte 1 de 4) |
 | 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | Pendiente |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
@@ -414,6 +425,11 @@ Tokens en `frontend/src/app/globals.css`.
   - `CorsConfig` se eliminó: CORS ahora está en `SecurityConfig`.
 - **Datos de contacto reales** en `frontend/src/lib/site.ts`: WhatsApp, teléfono y correo.
 
+### 2026-12-31
+- **Paso 5, parte 1, carrito del visitante:**
+  - Frontend: "Agregar al carrito" con cantidad en la ficha de producto, contador real en el header y página `/carrito`.
+  - Backend: `/api/productos` acepta `ids` y devuelve el `stock` en el listado. 2 pruebas nuevas; 30 en total, todas pasan.
+
 ### Pendientes conocidos
 - **Ingreso con Google**: falta crear el Client ID de OAuth en Google Cloud Console.
 - **Recuperar contraseña** (`/recuperar`): necesita el envío de correos (paso 6). El registro tampoco verifica todavía que el correo sea del usuario.
@@ -423,7 +439,7 @@ Tokens en `frontend/src/app/globals.css`.
 - **Definir el color de marca** (hoy es roble `#9c6b3e`, provisional).
 - **Fotografías reales**: el hero, las categorías y los productos usan rellenos dorados provisionales.
 - Reemplazar en `frontend/src/lib/site.ts` los enlaces de redes sociales (marcados con TODO).
-- El botón "Agregar al carrito" está deshabilitado hasta el paso 5.
+- El botón "Pagar" del carrito está deshabilitado hasta el checkout (paso 5, parte 3).
 - Las fotos de producto se cargarán desde el panel de administración (paso 6) con Cloudinary. `next.config.ts` ya permite `res.cloudinary.com`.
 - El formulario de newsletter todavía no envía datos (paso 7).
 
@@ -431,9 +447,9 @@ Tokens en `frontend/src/app/globals.css`.
 
 ## 10. Para retomar
 
-_Actualizado: 2026-12-29._
+_Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Todo está subido en `dev` y el CI pasa.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 está lista la parte 1 (carrito del visitante); sigue la parte 2. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -447,7 +463,7 @@ En este orden, y cada parte se puede probar sola:
 
 | # | Parte | Qué se hace |
 |---|---|---|
-| 1 | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
+| 1 ✅ | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
 | 2 | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
 | 3 | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
 | 4 | Pago | Wompi en modo de pruebas (sandbox) con PSE, webhook con firma verificada y página `/checkout/resultado` |

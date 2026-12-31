@@ -2,6 +2,7 @@ package com.ebanoindustries.api.catalogo;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Locale;
 
 import org.springframework.data.jpa.domain.Specification;
@@ -24,6 +25,10 @@ final class ProductoSpecs {
             Join<Producto, Categoria> categoria = root.join("categoria");
             return cb.and(cb.isTrue(root.get("activo")), cb.isTrue(categoria.get("activa")));
         };
+    }
+
+    static Specification<Producto> conIds(Collection<Long> ids) {
+        return (root, query, cb) -> root.get("id").in(ids);
     }
 
     /** Productos de la categoría o de sus subcategorías. */

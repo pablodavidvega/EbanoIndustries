@@ -5,7 +5,8 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { site, whatsappLink } from "@/lib/site";
 import type { CategoriaRef } from "@/lib/catalogo";
 import { ActiveCategoryLinks, CategoryLinks } from "@/components/layout/CategoryLinks";
-import { CartIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/icons";
+import CarritoLink from "@/components/layout/CarritoLink";
+import { CloseIcon, MenuIcon, SearchIcon } from "@/components/icons";
 
 const iconButton = "p-2 transition-colors duration-300 hover:text-acento";
 
@@ -104,12 +105,7 @@ export default function Navbar({ categorias, cuenta }: { categorias: CategoriaRe
               {searchOpen ? <CloseIcon /> : <SearchIcon />}
             </button>
             {cuenta}
-            <Link href="/carrito" className={`${iconButton} relative`} aria-label="Carrito, 0 productos">
-              <CartIcon />
-              <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center bg-acento px-1 text-[10px] font-medium text-white">
-                0
-              </span>
-            </Link>
+            <CarritoLink />
           </nav>
         </div>
 

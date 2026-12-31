@@ -38,9 +38,11 @@ public class CatalogoController {
     /**
      * Listado con filtros combinables.
      * Ej.: /api/productos?categoria=salas&q=sofa&ofertas=true&orden=precio-asc&page=0&size=12
+     * Con ids=1,2,3 trae solo esos productos (lo usa el carrito para leer precio y stock actuales).
      */
     @GetMapping("/productos")
     public PageDto<ProductoResumenDto> productos(
+            @RequestParam(required = false) List<Long> ids,
             @RequestParam(required = false) String categoria,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "false") boolean ofertas,
@@ -48,7 +50,7 @@ public class CatalogoController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
         return catalogo.listarProductos(
-                new FiltroProductos(categoria, q, ofertas, OrdenProductos.desde(orden), page, size));
+                new FiltroProductos(ids, categoria, q, ofertas, OrdenProductos.desde(orden), page, size));
     }
 
     @GetMapping("/productos/{slug}")

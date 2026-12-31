@@ -30,8 +30,8 @@ public class CatalogoService {
     public static final int TAMANO_MAXIMO = 48;
 
     /** Criterios del listado; todos opcionales. */
-    public record FiltroProductos(String categoria, String q, boolean soloOfertas, OrdenProductos orden, int page,
-            int size) {
+    public record FiltroProductos(List<Long> ids, String categoria, String q, boolean soloOfertas,
+            OrdenProductos orden, int page, int size) {
     }
 
     private final CategoriaRepository categorias;
@@ -63,6 +63,9 @@ public class CatalogoService {
         Instant ahora = clock.instant();
 
         Specification<Producto> spec = ProductoSpecs.visible();
+        if (filtro.ids() != null) {
+            spec = spec.and(ProductoSpecs.conIds(filtro.ids()));
+        }
         if (tieneTexto(filtro.categoria())) {
             spec = spec.and(ProductoSpecs.deCategoria(filtro.categoria().trim()));
         }
@@ -96,7 +99,8 @@ public class CatalogoService {
                             oferta == null ? null : oferta.getPrecioOferta(),
                             imagen == null ? null : imagenDto(imagen, p),
                             p.isRequiereInstalacion(),
-                            p.getStock() > 0);
+                            p.getStock() > 0,
+                            p.getStock());
                 })
                 .toList();
 

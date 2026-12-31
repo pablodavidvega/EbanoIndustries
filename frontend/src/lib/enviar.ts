@@ -1,4 +1,4 @@
-// Envío de datos a la API desde el navegador.
+// Llamadas a la API desde el navegador.
 // Usa rutas relativas (/api/...): Next las reenvía a Spring Boot (ver rewrites en next.config.ts),
 // así la cookie de sesión pertenece a nuestro propio dominio.
 
@@ -9,7 +9,7 @@ export type Resultado<T> =
 const SIN_CONEXION = "No pudimos conectar con el servidor. Intenta de nuevo en unos segundos.";
 
 export async function enviar<T = void>(
-  metodo: "POST" | "PUT" | "DELETE",
+  metodo: "GET" | "POST" | "PUT" | "DELETE",
   ruta: string,
   cuerpo?: unknown,
 ): Promise<Resultado<T>> {

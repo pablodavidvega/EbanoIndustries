@@ -1,5 +1,6 @@
 package com.ebanoindustries.api.catalogo;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
@@ -27,6 +28,9 @@ class CatalogoControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ProductoRepository productos;
 
     @Test
     void listaCategoriasEnOrden() throws Exception {
@@ -81,6 +85,26 @@ class CatalogoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].slug").value("repisa-flotante-trio"))
                 .andExpect(jsonPath("$.totalPages", greaterThan(1)));
+    }
+
+    @Test
+    void filtraPorIdsConStock() throws Exception {
+        Long sofa = productos.findBySlugAndActivoTrue("sofa-milan-3-puestos").orElseThrow().getId();
+        Long mesa = productos.findBySlugAndActivoTrue("mesa-centro-ebano").orElseThrow().getId();
+
+        // Los ids que no existen se omiten sin error
+        mockMvc.perform(get("/api/productos").param("ids", sofa + "," + mesa + ",999999999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(sofa.intValue(), mesa.intValue())))
+                .andExpect(jsonPath("$.items[*].stock", everyItem(greaterThan(0))));
+    }
+
+    @Test
+    void idsVaciosNoTraenTodoElCatalogo() throws Exception {
+        mockMvc.perform(get("/api/productos").param("ids", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
     }
 
     @Test
