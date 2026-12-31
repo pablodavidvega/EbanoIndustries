@@ -22,7 +22,7 @@ export default async function ProductListing({ pathname, filtro, params = {}, me
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 border-y border-linea py-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-linea py-4">
         <p className="text-[13px] uppercase tracking-[0.15em] text-gris">
           {resultado.total} {resultado.total === 1 ? "producto" : "productos"}
         </p>

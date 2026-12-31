@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { cambiarCantidad, contarUnidades, MAX_PRODUCTOS, quitarDelCarrito, useCarrito } from "@/lib/carrito";
+import {
+  cambiarCantidad,
+  contarUnidades,
+  MAX_PRODUCTOS,
+  quitarDelCarrito,
+  refrescarCarrito,
+  useAvisoCarrito,
+  useCarrito,
+} from "@/lib/carrito";
 import type { Pagina, ProductoResumen } from "@/lib/catalogo";
 import { enviar } from "@/lib/enviar";
 import { formatCOP } from "@/lib/format";
@@ -18,10 +26,13 @@ const precioFinal = (p: ProductoResumen) => p.precioOferta ?? p.precio;
 /** Contenido de /carrito. Los precios y el stock se leen de la API cada vez que se abre. */
 export default function Carrito() {
   const carrito = useCarrito();
+  const aviso = useAvisoCarrito();
   const [consulta, setConsulta] = useState<Consulta>();
   const [error, setError] = useState<string>();
   const [intento, setIntento] = useState(0);
   const ids = carrito?.map((item) => item.id).sort((a, b) => a - b).join(",") ?? "";
+
+  useEffect(refrescarCarrito, []);
 
   useEffect(() => {
     if (!ids) return;
@@ -79,6 +90,11 @@ export default function Carrito() {
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_22rem] lg:gap-16">
       <div>
+        {aviso && (
+          <div className="mb-6">
+            <Aviso tipo="error">{aviso}</Aviso>
+          </div>
+        )}
         {retirados.length > 0 && (
           <div className="mb-6">
             <Aviso tipo="error">

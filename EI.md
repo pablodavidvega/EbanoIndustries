@@ -9,6 +9,8 @@ Documento vivo del proyecto. Se actualiza con cada cambio que se sube a `dev`.
 
 ---
 
+> **📱 Importante: todo debe funcionar bien en celular.** La versión responsive no es un ajuste final: cada pantalla nueva se diseña y se prueba en móvil, tablet y escritorio antes de subirla. Ver [Responsive](#responsive) en la sección 7.
+
 ## 1. Visión
 
 Tienda en línea de muebles con una interfaz inspirada en tugo.co: navegación por categorías, navbar fijo, banner principal, ofertas y un flujo de compra simple. La identidad visual es propia, con un estilo editorial: fondo blanco, títulos serif, fotografía cálida y un acento de marca.
@@ -65,7 +67,7 @@ EbanoIndustries/
 │       │   ├── layout/       Navbar, CategoryLinks, CuentaLink, CarritoLink, Footer, NewsletterForm, WhatsAppButton
 │       │   ├── catalog/      ProductListing, SortSelect, Pagination, PageHeader (+ Breadcrumbs)
 │       │   ├── product/      ProductCard, ProductImage, ProductGallery
-│       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad
+│       │   ├── carrito/      Carrito, AgregarAlCarrito, Cantidad, IniciarCarrito
 │       │   ├── cuenta/       Acceso, AccesoForm, PerfilForm, Direcciones, CerrarSesion
 │       │   ├── ui/           SectionTitle, Campo (+ Aviso)
 │       │   └── icons.tsx     íconos SVG
@@ -74,7 +76,7 @@ EbanoIndustries/
 │           ├── catalogo.ts   tipos y utilidades compartidas (servidor y navegador)
 │           ├── sesion.ts     usuario con sesión (solo servidor)
 │           ├── usuario.ts    tipos de la cuenta, departamentos, leerVolver
-│           ├── carrito.ts    carrito del visitante en localStorage (navegador)
+│           ├── carrito.ts    carrito en localStorage y sincronización con la cuenta (navegador)
 │           ├── enviar.ts     llamadas a la API (navegador)
 │           ├── site.ts       configuración del sitio (contacto, redes, enlaces)
 │           └── format.ts     precios COP, fechas, medidas
@@ -83,6 +85,7 @@ EbanoIndustries/
 │       ├── java/com/ebanoindustries/api/
 │       │   ├── catalogo/     entidades, repositorios, CatalogoService, CatalogoController
 │       │   ├── auth/         registro, sesión (JWT en cookie), permisos, administrador inicial
+│       │   ├── carrito/      CarritoService, CarritoController (tabla carrito_items)
 │       │   ├── usuario/      Usuario, Direccion, CuentaService, CuentaController
 │       │   ├── config/       ClockConfig, ErroresValidacion
 │       │   └── health/       HealthController
@@ -140,6 +143,9 @@ npm run dev
 | PUT | `/api/cuenta/perfil` | Cambia nombre, teléfono y documento 🔒 |
 | GET / POST | `/api/cuenta/direcciones` | Lista o crea direcciones (máximo 10) 🔒 |
 | PUT / DELETE | `/api/cuenta/direcciones/{id}` | Edita o elimina una dirección propia 🔒 |
+| GET | `/api/carrito` | Carrito de la cuenta: `[{id, cantidad}]` 🔒 |
+| POST | `/api/carrito/unir` | Une el carrito del navegador con el de la cuenta 🔒 |
+| PUT / DELETE | `/api/carrito/{productoId}` | Fija la cantidad (agrega si no estaba) o quita el producto 🔒 |
 | — | `/api/admin/**` | Reservado para el rol ADMIN (paso 6) 🔑 |
 
 🔒 requiere sesión · 🔑 requiere rol ADMIN
@@ -206,12 +212,20 @@ Los errores siguen el estándar RFC 9457 (`application/problem+json`), con el me
 
 **Proteger una página nueva:** dentro de `<Suspense>`, llamar `await exigirUsuario("/ruta")` (de `lib/sesion.ts`). Si no hay sesión, lleva a `/ingresar` y después regresa a esa página.
 
-### Carrito del visitante
+### Carrito
 - Se guarda en `localStorage` (clave `ebano_carrito`) y **solo contiene id y cantidad**. El nombre, el precio y el stock se piden a la API cada vez que se abre `/carrito`, sin caché.
 - Máximo 48 productos distintos, igual al tamaño máximo de página de la API.
 - No deja agregar más unidades que el stock. Si el stock baja después, el carrito avisa y pide reducir la cantidad. Los agotados no suman al subtotal y los retirados del catálogo se pueden quitar.
 - Los cambios se ven en las demás pestañas abiertas.
 - El subtotal es informativo: al crear el pedido, el servidor vuelve a calcular todo.
+
+**Con sesión**
+- El carrito real está en la cuenta (`carrito_items`) y el navegador guarda una copia marcada con el id del usuario (`dueno`). Cada cambio se ve de inmediato y luego se envía a la API, en orden.
+- **Al ingresar** se unen los dos carritos. Si un producto está en ambos, queda la **cantidad mayor** (no se suman).
+- **Al cerrar sesión** el carrito se borra del navegador, pero sigue en la cuenta. Importa en computadores compartidos.
+- **Si la sesión vence** con la página abierta, sigue como carrito de visitante y se une al volver a ingresar.
+- **Si un cambio no se guarda**, se avisa y se muestra lo que hay en la cuenta.
+- Los cambios de otro dispositivo se ven al cargar una página o abrir `/carrito`.
 
 ### Caché del catálogo en el frontend
 - Las consultas usan `"use cache"` con `cacheLife("minutes")` y la etiqueta `catalogo`. Un cambio en el catálogo se ve en pocos minutos. Cuando exista el panel de administración, se invalidará al instante con `revalidateTag("catalogo")`.
@@ -358,6 +372,24 @@ Tokens en `frontend/src/app/globals.css`.
   > No cambies el alto del header según el scroll. Mueve la página, el scroll cruza el umbral una y otra vez y el header tiembla (bug corregido el 2026-12-28).
 - Se respeta `prefers-reduced-motion`.
 
+### Responsive
+Es un requisito de **cada** pantalla, incluido el panel de administración. Se diseña primero para celular y se amplía con `md:` y `lg:`.
+
+| Ancho | Representa | Referencia |
+|---|---|---|
+| 320 px | Celular pequeño | Una columna; nada se corta ni se sale |
+| 375 px | Celular común | Una columna, productos en 2 columnas, menú lateral |
+| 768 px (`md`) | Tablet | Más espacio y texto base de 17 px |
+| 1024 px (`lg`) | Escritorio | Varias columnas, productos en 4 columnas, menú centrado |
+
+**Revisar antes de subir un cambio de interfaz**
+- [ ] Sin scroll horizontal de la página en ninguno de los cuatro anchos.
+- [ ] Botones y controles táctiles de unos 44 px de alto.
+- [ ] Nada importante depende de pasar el mouse por encima (en celular no existe).
+- [ ] Campos de formulario con texto de 16 px o más, para que iPhone no haga zoom al escribir.
+- [ ] El botón flotante de WhatsApp no deja inaccesible ninguna acción.
+- [ ] Las tablas (panel de administración) se vuelven tarjetas o tienen su propio scroll.
+
 ### Utilidades propias
 | Clase | Uso |
 |---|---|
@@ -390,7 +422,7 @@ Tokens en `frontend/src/app/globals.css`.
 | 2 | Esqueleto: Spring Boot con `/api/health`, Next.js con navbar y footer, Postgres en Docker, CI | ✅ Hecho |
 | 3 | Catálogo: categorías, listado, detalle, buscador, ofertas (API + pantallas) | ✅ Hecho |
 | 4 | Autenticación: correo y Google, roles, Spring Security + JWT | 🟡 Correo y roles hechos; falta Google |
-| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito del visitante hecho (parte 1 de 4) |
+| 5 | Carrito y checkout con Wompi (PSE) en sandbox | 🟡 Carrito hecho (partes 1 y 2 de 4) |
 | 6 | Rastreo de pedido e instalación, correos, recuperar contraseña, panel de administración (subida de imágenes, banners, productos, pedidos) | Pendiente |
 | 7 | Newsletter, contenido estático, despliegue a staging | Pendiente |
 
@@ -430,6 +462,11 @@ Tokens en `frontend/src/app/globals.css`.
   - Frontend: "Agregar al carrito" con cantidad en la ficha de producto, contador real en el header y página `/carrito`.
   - Backend: `/api/productos` acepta `ids` y devuelve el `stock` en el listado. 2 pruebas nuevas; 30 en total, todas pasan.
 
+- **Paso 5, parte 2, carrito con sesión:**
+  - Backend: `/api/carrito` (ver, unir, cambiar y quitar). 7 pruebas nuevas; 37 en total, todas pasan.
+  - Frontend: el carrito se une al ingresar y se sincroniza con la cuenta.
+- **Responsive** queda como requisito de cada pantalla (sección 7). Corregido: la barra de orden de los listados se salía a 320 px.
+
 ### Pendientes conocidos
 - **Ingreso con Google**: falta crear el Client ID de OAuth en Google Cloud Console.
 - **Recuperar contraseña** (`/recuperar`): necesita el envío de correos (paso 6). El registro tampoco verifica todavía que el correo sea del usuario.
@@ -449,7 +486,7 @@ Tokens en `frontend/src/app/globals.css`.
 
 _Actualizado: 2026-12-31._
 
-**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 está lista la parte 1 (carrito del visitante); sigue la parte 2. Todo está subido en `dev`.
+**Dónde vamos:** pasos 1 a 3 terminados. Del paso 4 solo falta Google. Del paso 5 están listas las partes 1 y 2 (carrito); sigue la parte 3, el checkout. Todo está subido en `dev`.
 
 ### Encender el proyecto (Windows)
 1. Abrir Docker Desktop y, en la raíz del repositorio: `docker compose up -d`
@@ -464,13 +501,14 @@ En este orden, y cada parte se puede probar sola:
 | # | Parte | Qué se hace |
 |---|---|---|
 | 1 ✅ | Carrito del visitante | Activar "Agregar al carrito" en la ficha de producto, contador real en el header y página `/carrito` (cantidades, subtotal, eliminar). Se guarda en el navegador |
-| 2 | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
+| 2 ✅ | Carrito con sesión | API `/api/carrito` con la tabla `carrito_items`. Al ingresar, se une el carrito del navegador con el de la cuenta |
 | 3 | Checkout | `/checkout`: dirección, teléfono, resumen y creación del pedido (`pedidos`, `pedido_items`) |
 | 4 | Pago | Wompi en modo de pruebas (sandbox) con PSE, webhook con firma verificada y página `/checkout/resultado` |
 
 Las tablas ya existen desde la migración V1.
 
 **Reglas que no se pueden olvidar**
+- Cada pantalla se prueba en celular, tablet y escritorio (ver [Responsive](#responsive)).
 - El servidor calcula precios, ofertas y total. Nunca se confía en los valores que envía el navegador.
 - Se revisa el stock al crear el pedido, y se descuenta sin vender dos veces la última unidad.
 - El pedido pasa a `PAGADO` solo con el webhook de Wompi verificado.

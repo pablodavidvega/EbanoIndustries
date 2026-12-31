@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getUsuario } from "@/lib/sesion";
+import IniciarCarrito from "@/components/carrito/IniciarCarrito";
 import { UserIcon } from "@/components/icons";
 
 /** Ícono de cuenta del header. Con sesión muestra un punto de acento y lleva a /cuenta. */
@@ -18,6 +19,12 @@ export function CuentaIcono({ nombre }: { nombre?: string }) {
 
 /** Lee la sesión: va dentro de <Suspense>. Si la API falla, el header se ve como sin sesión. */
 export default async function CuentaLink() {
-  const usuario = await getUsuario().catch(() => null);
-  return <CuentaIcono nombre={usuario?.nombre} />;
+  // undefined = no se sabe si hay sesión: el carrito no se toca
+  const usuario = await getUsuario().catch(() => undefined);
+  return (
+    <>
+      <CuentaIcono nombre={usuario?.nombre} />
+      {usuario !== undefined && <IniciarCarrito usuarioId={usuario?.id ?? null} />}
+    </>
+  );
 }

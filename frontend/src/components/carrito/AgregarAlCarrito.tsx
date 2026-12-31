@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { agregarAlCarrito, MAX_PRODUCTOS, useCarrito } from "@/lib/carrito";
+import { agregarAlCarrito, MAX_PRODUCTOS, useAvisoCarrito, useCarrito } from "@/lib/carrito";
 import Cantidad from "@/components/carrito/Cantidad";
 import { Aviso } from "@/components/ui/Campo";
 
 /** Cantidad y botón "Agregar al carrito" de la ficha de producto. */
 export default function AgregarAlCarrito({ id, nombre, stock }: { id: number; nombre: string; stock: number }) {
   const carrito = useCarrito();
+  const aviso = useAvisoCarrito();
   const [cantidad, setCantidad] = useState(1);
   const [resultado, setResultado] = useState<"agregado" | "lleno">();
 
@@ -46,7 +47,8 @@ export default function AgregarAlCarrito({ id, nombre, stock }: { id: number; no
           Agregar al carrito
         </button>
       </div>
-      {resultado === "agregado" && enCarrito > 0 && (
+      {aviso && <Aviso tipo="error">{aviso}</Aviso>}
+      {!aviso && resultado === "agregado" && enCarrito > 0 && (
         <Aviso tipo="exito">
           Agregado al carrito. <Link href="/carrito" className="underline underline-offset-4">Ver carrito</Link>
         </Aviso>
